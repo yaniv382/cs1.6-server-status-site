@@ -1,5 +1,140 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CS 1.6 Live" />
+  <title>CS 1.6 Server Monitor | מעקב שרת והתראות</title>
 
-      anim
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Heebo & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Heebo', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            cs: {
+              dark: '#090d16',
+              card: '#111827',
+              border: '#1f2937',
+              amber: '#f59e0b',
+              orange: '#ea580c',
+              emerald: '#10b981',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #090d16;
+      color: #f3f4f6;
+      font-family: 'Heebo', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+
+    /* Tactical grid background pattern */
+    .tactical-bg {
+      background-image: 
+        radial-gradient(circle at 15% 15%, rgba(245, 158, 11, 0.08) 0%, transparent 45%),
+        radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.07) 0%, transparent 45%),
+        linear-gradient(rgba(31, 41, 55, 0.35) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(31, 41, 55, 0.35) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* Toggle Switch */
+    .toggle-checkbox:checked {
+      right: auto;
+      left: 2px;
+      border-color: #10b981;
+    }
+    .toggle-checkbox:checked + .toggle-label {
+      background-color: #10b981;
+    }
+
+    @keyframes pulse-ring {
+      0% { transform: scale(0.8); opacity: 0.8; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+    .live-dot::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background-color: inherit;
+      animation: pulse-ring 1.6s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+  </style>
+</head>
+<body class="tactical-bg min-h-screen pb-24">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 px-4 py-3">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20 border border-amber-400/30 shrink-0">
+          <i class="fa-solid fa-crosshairs text-slate-950 text-xl"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-extrabold text-lg sm:text-xl tracking-tight text-white">CS 1.6 <span class="text-amber-400">RADAR</span></h1>
+            <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">PWA</span>
+          </div>
+          <p class="text-xs text-slate-400">מעקב שרתים בזמן אמת והתראות PUSH</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Install PWA Button -->
+        <button id="btn-install-pwa" onclick="triggerInstallPWA()" class="hidden items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition active:scale-95">
+          <i class="fa-solid fa-mobile-screen-button"></i>
+          <span>התקן למסך הבית</span>
+        </button>
+
+        <!-- Manual Refresh Button -->
+        <button id="btn-refresh-now" onclick="fetchServerData(true)" title="רענן נתונים עכשיו" class="p-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition active:scale-95">
+          <i id="refresh-icon" class="fa-solid fa-rotate-right"></i>
+        </button>
+      </div>
+    </div>
   </header>
 
   <!-- Install Banner for Mobile (Shown if not standalone) -->
@@ -61,7 +196,42 @@
 
         <div class="sm:col-span-2">
           <label class="block text-[11px] text-slate-400 mb-1">פורט (Port)</label>
-          <input /option>
+          <input type="number" id="input-port" value="27015" placeholder="27015" dir="ltr"
+            onkeydown="if(event.key==='Enter'){event.preventDefault(); handleConnectSubmit(event);}"
+            class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 rounded-xl px-3 py-2.5 text-sm font-mono text-white text-center outline-none transition" />
+        </div>
+
+        <div class="sm:col-span-4 flex items-end gap-2">
+          <button type="button" onclick="handleConnectSubmit(event)" class="flex-1 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-extrabold text-sm py-2.5 px-4 rounded-xl shadow-lg shadow-emerald-500/15 transition active:scale-95 flex items-center justify-center gap-2">
+            <i class="fa-solid fa-satellite-dish"></i>
+            <span>התחבר ועקוב</span>
+          </button>
+          <button type="button" onclick="saveCurrentServerToFavorites()" title="שמור למועדפים" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 transition active:scale-95">
+            <i class="fa-regular fa-star" id="fav-star-icon"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Browser API & Proxy Configuration Panel -->
+      <div class="mt-4 pt-4 border-t border-slate-800/90 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-xs sm:text-sm font-bold text-amber-400 flex items-center gap-2">
+            <i class="fa-solid fa-plug-circle-bolt"></i>
+            <span>הגדרות API וחיבור מהדפדפן</span>
+          </h3>
+          <button type="button" id="btn-test-api" onclick="runApiConnectionTest()" class="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 font-bold text-xs transition active:scale-95 flex items-center gap-1.5">
+            <i id="test-api-icon" class="fa-solid fa-vial-circle-check"></i>
+            <span>בדיקת חיבור API</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+          <div class="md:col-span-4">
+            <label for="api-provider-select" class="block text-[11px] text-slate-400 mb-1">תבנית / ספק API</label>
+            <select id="api-provider-select" onchange="applyApiProviderTemplate(this.value)"
+              class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2 text-xs text-white outline-none transition">
+              <option value="gametracker_ro">GameTracker.ro API (v1/servers)</option>
+              <option value="gamequery_dev">GameQuery.dev (Live A2S)</option>
               <option value="play_servers">Play-Servers JSON</option>
               <option value="custom_proxy">Proxy / Endpoint מותאם אישית</option>
             </select>
@@ -79,6 +249,21 @@
             <input type="password" id="api-token-input" dir="ltr" onchange="saveApiConfigFromInputs()"
               placeholder="הזן טוקן או מפתח API..."
               class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-600 outline-none transition" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+          <div class="md:col-span-5">
+            <label for="api-cors-proxy-select" class="block text-[11px] text-slate-400 mb-1">עקיפת חסימת CORS של הדפדפן (אופציונלי)</label>
+            <select id="api-cors-proxy-select" onchange="saveApiConfigFromInputs()"
+              class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2 text-xs text-white outline-none transition">
+              <option value="none">ללא Proxy (קריאה ישירה מהדפדפן)</option>
+              <option value="corsproxy">corsproxy.io (עקיפת CORS לבקשות GET)</option>
+              <option value="allorigins">allorigins.win (עקיפת CORS לבקשות GET)</option>
+            </select>
+          </div>
+          <div class="md:col-span-7 text-[11px] text-slate-400 leading-relaxed">
+            GitHub Pages מארח קבצים סטטיים בלבד — לכן קריאות UDP ישירות או שרתים שחוסמים CORS מהדפדפן דורשים API תומך-CORS, Proxy, או שרת מתווך קטן.
           </div>
         </div>
 
@@ -155,7 +340,38 @@
           <h3 id="server-hostname" class="text-lg sm:text-xl font-extrabold text-white leading-snug mb-4 break-words">
             טוען נתוני שרת...
           </h3>
-        </div>unded-xl p-2.5">
+        </div>
+
+        <!-- Players Capacity Progress -->
+        <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl p-3.5 mb-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-400 flex items-center gap-1.5">
+              <i class="fa-solid fa-users text-amber-400"></i>
+              <span>שחקנים מחוברים כעת</span>
+            </span>
+            <div class="font-mono text-base sm:text-lg font-extrabold">
+              <span id="players-current" class="text-emerald-400">0</span>
+              <span class="text-slate-500">/</span>
+              <span id="players-max" class="text-slate-300">32</span>
+              <span id="players-bots" class="text-xs font-normal text-slate-500 mr-1 hidden">(0 בוטים)</span>
+            </div>
+          </div>
+          <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden p-0.5">
+            <div id="players-progress-bar" class="h-full rounded-full bg-gradient-to-l from-emerald-400 to-teal-500 transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Technical Metadata Badges -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+          <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400 mb-0.5">פינג (Ping)</div>
+            <div id="server-ping" class="font-mono font-bold text-sm text-emerald-400" dir="ltr">-- ms</div>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400 mb-0.5">הגנת VAC</div>
+            <div id="server-vac" class="font-bold text-sm text-slate-200">מאובטח</div>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5">
             <div class="text-[11px] text-slate-400 mb-0.5">סיסמה</div>
             <div id="server-password" class="font-bold text-sm text-slate-200">פתוח לכולם</div>
           </div>
@@ -204,7 +420,36 @@
     </section>
 
     <!-- Push Notifications & Alert Rules Section -->
-    <section class="bg-sl
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+        <div>
+          <h2 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+            <i class="fa-solid fa-bell text-amber-400"></i>
+            <span>הגדרת התראות PUSH לטלפון</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">קבל התראה מיידית לנייד כששחקן נכנס, כשחבר מתחבר או כשהמפה מתחלפת</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Permission Badge -->
+          <span id="notif-permission-badge" class="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700">
+            סטטוס: בודק...
+          </span>
+
+          <!-- Enable Push Button -->
+          <button id="btn-enable-push" onclick="requestNotificationPermission()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs transition active:scale-95 flex items-center gap-1.5 shadow-lg shadow-amber-500/15">
+            <i class="fa-solid fa-bell-ring"></i>
+            <span>הפעל התראות PUSH</span>
+          </button>
+
+          <!-- Test Notification Button -->
+          <button onclick="sendTestNotification()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition active:scale-95 flex items-center gap-1.5">
+            <i class="fa-solid fa-paper-plane text-emerald-400"></i>
+            <span>שלח התראת בדיקה</span>
+          </button>
+        </div>
+      </div>
+
       <!-- Alert Rules Grid -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
         
@@ -352,7 +597,41 @@
           <div class="relative w-40 sm:w-48">
             <input type="text" id="player-search" oninput="renderPlayersTable()" placeholder="חיפוש שחקן..."
               class="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-xl pr-8 pl-2.5 py-1.5 text-xs text-white placeholder-slate-500 outline-none" />
-            <i class="fa-so
+            <i class="fa-solid fa-magnifying-glass absolute right-2.5 top-2 text-slate-500 text-xs"></i>
+          </div>
+        </div>
+
+        <!-- Responsive Players Table -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800/90">
+          <table class="w-full text-right border-collapse">
+            <thead>
+              <tr class="bg-slate-950/90 text-slate-400 text-[11px] uppercase border-b border-slate-800">
+                <th class="py-2.5 px-3 font-semibold w-10">#</th>
+                <th class="py-2.5 px-3 font-semibold">שם השחקן</th>
+                <th class="py-2.5 px-3 font-semibold text-center">הריגות (Frags)</th>
+                <th class="py-2.5 px-3 font-semibold text-left">זמן חיבור</th>
+                <th class="py-2.5 px-2 font-semibold text-center w-10" title="הוסף למעקב VIP">VIP</th>
+              </tr>
+            </thead>
+            <tbody id="players-table-body" class="divide-y divide-slate-800/60 text-xs sm:text-sm">
+              <tr>
+                <td colspan="5" class="py-8 text-center text-slate-500">טוען רשימת שחקנים...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Live Event Log Card (5 cols) -->
+      <div class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-emerald-400"></i>
+            <span>יומן אירועים והתראות</span>
+          </h2>
+          <button onclick="clearEventLog()" class="text-xs text-slate-400 hover:text-rose-400 transition">
+            נקה יומן
+          </button>
         </div>
 
         <div id="event-log-list" class="flex-1 max-h-80 overflow-y-auto space-y-2 pr-1">
@@ -591,7 +870,8 @@
       apiConfig: {
         provider: 'battlemetrics_api',
         endpoint: API_TEMPLATES.battlemetrics_api.endpoint,
-        token: ''
+        token: '',
+        corsProxy: 'corsproxy'
       },
       savedServers: [],
       currentData: null,
@@ -669,6 +949,7 @@
       document.getElementById('api-provider-select').value = state.apiConfig.provider || 'battlemetrics_api';
       document.getElementById('api-endpoint-input').value = state.apiConfig.endpoint || API_TEMPLATES.battlemetrics_api.endpoint;
       document.getElementById('api-token-input').value = state.apiConfig.token || '';
+      document.getElementById('api-cors-proxy-select').value = state.apiConfig.corsProxy || 'corsproxy';
       updateProviderHint(state.apiConfig.provider || 'battlemetrics_api');
 
       document.getElementById('rule-player-join').checked = state.alerts.playerJoin;
@@ -721,7 +1002,35 @@
       state.apiConfig.provider = document.getElementById('api-provider-select').value;
       state.apiConfig.endpoint = document.getElementById('api-endpoint-input').value.trim();
       state.apiConfig.token = document.getElementById('api-token-input').value.trim();
+      state.apiConfig.corsProxy = document.getElementById('api-cors-proxy-select').value || 'none';
       persistState();
+    }
+
+    function wrapUrlWithCorsProxy(targetUrl, proxyMode) {
+      if (!targetUrl || !proxyMode || proxyMode === 'none') return targetUrl;
+      if (proxyMode === 'corsproxy') {
+        return `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`;
+      }
+      if (proxyMode === 'allorigins') {
+        return `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`;
+      }
+      return targetUrl;
+    }
+
+    async function fetchWithCorsFallback(targetUrl, options = {}, proxyMode = 'corsproxy') {
+      try {
+        return await fetch(targetUrl, options);
+      } catch (directErr) {
+        if (!proxyMode || proxyMode === 'none') {
+          throw directErr;
+        }
+        const proxiedUrl = wrapUrlWithCorsProxy(targetUrl, proxyMode);
+        return await fetch(proxiedUrl, {
+          ...options,
+          // Avoid sending custom auth headers across third-party CORS proxies unless needed
+          headers: options.headers || {}
+        });
+      }
     }
 
     function buildResolvedApiUrl(rawEndpoint, ip, port) {
@@ -869,7 +1178,11 @@
 
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 7000);
-        const res = await fetch(resolvedUrl, { method: 'GET', headers, signal: controller.signal });
+        const res = await fetchWithCorsFallback(
+          resolvedUrl,
+          { method: 'GET', headers, signal: controller.signal },
+          state.apiConfig.corsProxy
+        );
         clearTimeout(timer);
 
         const elapsed = Math.round(performance.now() - start);
@@ -992,7 +1305,11 @@
           }
           const controller = new AbortController();
           const timeoutId = setTimeout(() => controller.abort(), 6500);
-          const res = await fetch(customUrl, { headers, signal: controller.signal });
+          const res = await fetchWithCorsFallback(
+            customUrl,
+            { headers, signal: controller.signal },
+            state.apiConfig.corsProxy
+          );
           clearTimeout(timeoutId);
 
           if (res.ok) {
@@ -1016,10 +1333,8 @@
       try {
         const bmController = new AbortController();
         const bmTimer = setTimeout(() => bmController.abort(), 6000);
-        const bmRes = await fetch(
-          `https://api.battlemetrics.com/servers?filter[game]=cs&filter[search]=${encodeURIComponent(cleanIp + ':' + cleanPort)}`,
-          { signal: bmController.signal }
-        );
+        const bmUrl = `https://api.battlemetrics.com/servers?filter[game]=cs&filter[search]=${encodeURIComponent(cleanIp + ':' + cleanPort)}`;
+        const bmRes = await fetchWithCorsFallback(bmUrl, { signal: bmController.signal }, state.apiConfig.corsProxy);
         clearTimeout(bmTimer);
         if (bmRes.ok) {
           const bmJson = await bmRes.json();
@@ -1042,8 +1357,8 @@
         const timeoutId = setTimeout(() => controller.abort(), 6500);
 
         const [infoRes, playersRes] = await Promise.all([
-          fetch(`https://use.gameapis.net/cs16/query/info/${cleanIp}:${cleanPort}`, { signal: controller.signal }),
-          fetch(`https://use.gameapis.net/cs16/query/players/${cleanIp}:${cleanPort}`, { signal: controller.signal }).catch(() => null)
+          fetchWithCorsFallback(`https://use.gameapis.net/cs16/query/info/${cleanIp}:${cleanPort}`, { signal: controller.signal }, state.apiConfig.corsProxy),
+          fetchWithCorsFallback(`https://use.gameapis.net/cs16/query/players/${cleanIp}:${cleanPort}`, { signal: controller.signal }, state.apiConfig.corsProxy).catch(() => null)
         ]);
         clearTimeout(timeoutId);
 
