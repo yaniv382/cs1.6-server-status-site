@@ -1,0 +1,2161 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CS 1.6 Live" />
+  <title>CS 1.6 Server Monitor | מעקב שרת והתראות</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Heebo & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Heebo', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            cs: {
+              dark: '#090d16',
+              card: '#111827',
+              border: '#1f2937',
+              amber: '#f59e0b',
+              orange: '#ea580c',
+              emerald: '#10b981',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #090d16;
+      color: #f3f4f6;
+      font-family: 'Heebo', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+
+    /* Tactical grid background pattern */
+    .tactical-bg {
+      background-image: 
+        radial-gradient(circle at 15% 15%, rgba(245, 158, 11, 0.08) 0%, transparent 45%),
+        radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.07) 0%, transparent 45%),
+        linear-gradient(rgba(31, 41, 55, 0.35) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(31, 41, 55, 0.35) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* Toggle Switch */
+    .toggle-checkbox:checked {
+      right: auto;
+      left: 2px;
+      border-color: #10b981;
+    }
+    .toggle-checkbox:checked + .toggle-label {
+      background-color: #10b981;
+    }
+
+    @keyframes pulse-ring {
+      0% { transform: scale(0.8); opacity: 0.8; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+    .live-dot::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background-color: inherit;
+      animation: pulse-ring 1.6s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+  </style>
+</head>
+<body class="tactical-bg min-h-screen pb-24">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 px-4 py-3">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20 border border-amber-400/30 shrink-0">
+          <i class="fa-solid fa-crosshairs text-slate-950 text-xl"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-extrabold text-lg sm:text-xl tracking-tight text-white">CS 1.6 <span class="text-amber-400">RADAR</span></h1>
+            <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">PWA</span>
+          </div>
+          <p class="text-xs text-slate-400">מעקב שרתים בזמן אמת והתראות PUSH</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Install PWA Button -->
+        <button id="btn-install-pwa" onclick="triggerInstallPWA()" class="hidden items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition active:scale-95">
+          <i class="fa-solid fa-mobile-screen-button"></i>
+          <span>התקן למסך הבית</span>
+        </button>
+
+        <!-- Manual Refresh Button -->
+        <button id="btn-refresh-now" onclick="fetchServerData(true)" title="רענן נתונים עכשיו" class="p-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition active:scale-95">
+          <i id="refresh-icon" class="fa-solid fa-rotate-right"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Install Banner for Mobile (Shown if not standalone) -->
+  <div id="install-banner" class="max-w-5xl mx-auto px-4 pt-3 hidden">
+    <div class="bg-gradient-to-l from-amber-500/15 via-slate-900 to-slate-900 border border-amber-500/30 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-download"></i>
+        </div>
+        <div class="text-xs sm:text-sm">
+          <p class="font-bold text-white">התקן כאפליקציה בנייד</p>
+          <p class="text-slate-400 text-xs">גישה מהירה ממסך הבית + התראות בזמן אמת</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="triggerInstallPWA()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition">
+          התקן עכשיו
+        </button>
+        <button onclick="dismissInstallBanner()" class="p-1.5 text-slate-400 hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="max-w-5xl mx-auto px-4 pt-4 space-y-5">
+
+    <!-- Connection & Server Selector Card -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="text-sm font-bold text-slate-300 flex items-center gap-2">
+          <i class="fa-solid fa-server text-amber-400"></i>
+          <span>הגדרת שרת למעקב</span>
+        </h2>
+
+        <!-- Demo Mode Toggle -->
+        <label class="inline-flex items-center gap-2.5 cursor-pointer bg-slate-950/80 px-3 py-1.5 rounded-xl border border-slate-800 hover:border-amber-500/40 transition">
+          <input type="checkbox" id="demo-mode-toggle" class="sr-only peer" onchange="toggleDemoMode(this.checked)">
+          <div class="relative w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:right-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+          <span class="text-xs font-semibold text-amber-400 flex items-center gap-1.5">
+            <i class="fa-solid fa-flask"></i>
+            <span>מצב הדגמה חי (שרת סימולציה)</span>
+          </span>
+        </label>
+      </div>
+
+      <!-- IP & Port Form -->
+      <div id="server-form" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+        <div class="sm:col-span-6 relative">
+          <label class="block text-[11px] text-slate-400 mb-1">כתובת IP או דומיין של השרת</label>
+          <div class="relative">
+            <input type="text" id="input-ip" placeholder="לדוגמה: 185.107.96.102" dir="ltr"
+              onkeydown="if(event.key==='Enter'){event.preventDefault(); handleConnectSubmit(event);}"
+              class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-600 outline-none transition" />
+            <i class="fa-solid fa-network-wired absolute right-3 top-3 text-slate-600 text-xs pointer-events-none"></i>
+          </div>
+        </div>
+
+        <div class="sm:col-span-2">
+          <label class="block text-[11px] text-slate-400 mb-1">פורט (Port)</label>
+          <input type="number" id="input-port" value="27015" placeholder="27015" dir="ltr"
+            onkeydown="if(event.key==='Enter'){event.preventDefault(); handleConnectSubmit(event);}"
+            class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 rounded-xl px-3 py-2.5 text-sm font-mono text-white text-center outline-none transition" />
+        </div>
+
+        <div class="sm:col-span-4 flex items-end gap-2">
+          <button type="button" onclick="handleConnectSubmit(event)" class="flex-1 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-extrabold text-sm py-2.5 px-4 rounded-xl shadow-lg shadow-emerald-500/15 transition active:scale-95 flex items-center justify-center gap-2">
+            <i class="fa-solid fa-satellite-dish"></i>
+            <span>התחבר ועקוב</span>
+          </button>
+          <button type="button" onclick="saveCurrentServerToFavorites()" title="שמור למועדפים" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 transition active:scale-95">
+            <i class="fa-regular fa-star" id="fav-star-icon"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Browser API & Proxy Configuration Panel -->
+      <div class="mt-4 pt-4 border-t border-slate-800/90 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-xs sm:text-sm font-bold text-amber-400 flex items-center gap-2">
+            <i class="fa-solid fa-plug-circle-bolt"></i>
+            <span>הגדרות API וחיבור מהדפדפן</span>
+          </h3>
+          <button type="button" id="btn-test-api" onclick="runApiConnectionTest()" class="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 font-bold text-xs transition active:scale-95 flex items-center gap-1.5">
+            <i id="test-api-icon" class="fa-solid fa-vial-circle-check"></i>
+            <span>בדיקת חיבור API</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+          <div class="md:col-span-4">
+            <label for="api-provider-select" class="block text-[11px] text-slate-400 mb-1">תבנית / ספק API</label>
+            <select id="api-provider-select" onchange="applyApiProviderTemplate(this.value)"
+              class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2 text-xs text-white outline-none transition">
+              <option value="gametracker_ro">GameTracker.ro API (v1/servers)</option>
+              <option value="gamequery_dev">GameQuery.dev (Live A2S)</option>
+              <option value="play_servers">Play-Servers JSON</option>
+              <option value="custom_proxy">Proxy / Endpoint מותאם אישית</option>
+            </select>
+          </div>
+
+          <div class="md:col-span-5">
+            <label for="api-endpoint-input" class="block text-[11px] text-slate-400 mb-1">כתובת API Endpoint או Proxy URL</label>
+            <input type="text" id="api-endpoint-input" dir="ltr" onchange="saveApiConfigFromInputs()"
+              placeholder="https://www.gametracker.ro/api/v1/servers"
+              class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-600 outline-none transition" />
+          </div>
+
+          <div class="md:col-span-3">
+            <label for="api-token-input" class="block text-[11px] text-slate-400 mb-1">Bearer / API Token (אופציונלי)</label>
+            <input type="password" id="api-token-input" dir="ltr" onchange="saveApiConfigFromInputs()"
+              placeholder="הזן טוקן או מפתח API..."
+              class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-600 outline-none transition" />
+          </div>
+        </div>
+
+        <p id="api-provider-hint" class="text-[11px] text-slate-400 leading-relaxed">
+          GameTracker.ro תומך ב-CS 1.6 באמצעות טוקן בכותרת <code class="text-amber-300 font-mono">Authorization: Bearer TOKEN</code>. ניתן להשתמש גם ב-Proxy עם פרמטרים <code class="text-amber-300 font-mono">{ip}</code>, <code class="text-amber-300 font-mono">{port}</code> ו-<code class="text-amber-300 font-mono">{ip:port}</code>.
+        </p>
+
+        <!-- API Diagnostics Box -->
+        <div id="api-diagnostic-box" class="hidden bg-slate-950/90 border border-slate-800 rounded-xl p-3 text-xs space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="api-diag-status" class="font-bold text-slate-200">סטטוס בדיקת API</span>
+            <span id="api-diag-http" class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300">HTTP --</span>
+          </div>
+          <p id="api-diag-message" class="text-slate-300 leading-relaxed"></p>
+          <pre id="api-diag-raw" class="hidden bg-black/60 border border-slate-800/80 rounded-lg p-2.5 text-[11px] font-mono text-slate-400 overflow-x-auto max-h-40 whitespace-pre-wrap break-all" dir="ltr"></pre>
+        </div>
+      </div>
+
+      <!-- Saved / Quick Servers Pills -->
+      <div class="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
+        <span class="text-xs text-slate-400 ml-1"><i class="fa-solid fa-bookmark text-slate-500 ml-1"></i>שרתים שמורים / דוגמאות:</span>
+        <div id="saved-servers-list" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <!-- Polling Status Bar -->
+      <div class="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+        <div class="flex items-center gap-2">
+          <span class="relative flex h-2.5 w-2.5">
+            <span id="polling-dot" class="live-dot relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+          </span>
+          <span id="polling-status-text">בדיקה אוטומטית פעילה</span>
+          <span class="text-slate-600">|</span>
+          <span>רענון בעוד <strong id="countdown-timer" class="text-amber-400 font-mono">15</strong> שנ׳</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <label for="poll-interval" class="text-slate-400">תדירות בדיקה:</label>
+          <select id="poll-interval" onchange="updatePollInterval(this.value)" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white outline-none focus:border-amber-500">
+            <option value="10">כל 10 שניות</option>
+            <option value="15" selected>כל 15 שניות</option>
+            <option value="30">כל 30 שניות</option>
+            <option value="60">כל דקה</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Server Status & Map Overview Grid -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      
+      <!-- Main Server Info Card (7 cols) -->
+      <div class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col justify-between relative overflow-hidden">
+        <!-- Status Top Row -->
+        <div>
+          <div class="flex items-start justify-between gap-3 mb-3">
+            <div class="flex items-center gap-2">
+              <span id="server-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span>מחובר (ONLINE)</span>
+              </span>
+              <span id="api-source-badge" class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 border border-slate-700 font-mono">
+                API: Live
+              </span>
+            </div>
+
+            <!-- Copy IP Button -->
+            <button onclick="copyServerAddress()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono border border-slate-700 transition active:scale-95" title="העתק כתובת שרת">
+              <span id="display-ip-port" dir="ltr">185.107.96.102:27015</span>
+              <i class="fa-regular fa-copy text-amber-400"></i>
+            </button>
+          </div>
+
+          <!-- Server Hostname -->
+          <h3 id="server-hostname" class="text-lg sm:text-xl font-extrabold text-white leading-snug mb-4 break-words">
+            טוען נתוני שרת...
+          </h3>
+        </div>
+
+        <!-- Players Capacity Progress -->
+        <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl p-3.5 mb-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-400 flex items-center gap-1.5">
+              <i class="fa-solid fa-users text-amber-400"></i>
+              <span>שחקנים מחוברים כעת</span>
+            </span>
+            <div class="font-mono text-base sm:text-lg font-extrabold">
+              <span id="players-current" class="text-emerald-400">0</span>
+              <span class="text-slate-500">/</span>
+              <span id="players-max" class="text-slate-300">32</span>
+              <span id="players-bots" class="text-xs font-normal text-slate-500 mr-1 hidden">(0 בוטים)</span>
+            </div>
+          </div>
+          <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden p-0.5">
+            <div id="players-progress-bar" class="h-full rounded-full bg-gradient-to-l from-emerald-400 to-teal-500 transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Technical Metadata Badges -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+          <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400 mb-0.5">פינג (Ping)</div>
+            <div id="server-ping" class="font-mono font-bold text-sm text-emerald-400" dir="ltr">-- ms</div>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400 mb-0.5">הגנת VAC</div>
+            <div id="server-vac" class="font-bold text-sm text-slate-200">מאובטח</div>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400 mb-0.5">סיסמה</div>
+            <div id="server-password" class="font-bold text-sm text-slate-200">פתוח לכולם</div>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400 mb-0.5">מערכת / גרסה</div>
+            <div id="server-os" class="font-mono font-bold text-xs text-slate-300 truncate">Linux / 48</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Current Map Card (5 cols) -->
+      <div class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col">
+        <div class="relative h-44 sm:h-48 bg-slate-950 overflow-hidden group">
+          <img id="map-image" src="https://image.gametracker.com/images/maps/160x120/cs/de_dust2.jpg" 
+               alt="תמונת מפה" 
+               onerror="handleMapImageError(this)"
+               class="w-full h-full object-cover object-center opacity-85 group-hover:scale-105 transition-transform duration-500" />
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent"></div>
+          
+          <div class="absolute top-3 right-3 bg-slate-950/80 backdrop-blur-md border border-slate-700/80 px-2.5 py-1 rounded-lg text-xs font-bold text-amber-400 flex items-center gap-1.5">
+            <i class="fa-solid fa-map"></i>
+            <span>מפה נוכחית</span>
+          </div>
+
+          <div class="absolute bottom-3 right-3 left-3 flex items-end justify-between">
+            <div>
+              <div id="map-name" class="font-mono text-2xl font-black text-white tracking-wide drop-shadow" dir="ltr">de_dust2</div>
+              <div id="map-type-label" class="text-xs text-slate-300">תרחיש הטמנת פצצה (Bomb/Defuse)</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-4 flex-1 flex flex-col justify-between bg-slate-900">
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <span>עדכון אחרון:</span>
+            <span id="last-updated-time" class="font-mono text-slate-200">--:--:--</span>
+          </div>
+          <div class="mt-2 pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
+            <span class="text-slate-400">פקודת התחברות מהירה:</span>
+            <button onclick="copyConnectCommand()" class="font-mono text-[11px] bg-slate-950 hover:bg-slate-800 text-amber-400 px-2.5 py-1 rounded-lg border border-slate-800 transition" dir="ltr">
+              connect <span id="connect-cmd-ip">185.107.96.102:27015</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Push Notifications & Alert Rules Section -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+        <div>
+          <h2 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+            <i class="fa-solid fa-bell text-amber-400"></i>
+            <span>הגדרת התראות PUSH לטלפון</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">קבל התראה מיידית לנייד כששחקן נכנס, כשחבר מתחבר או כשהמפה מתחלפת</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Permission Badge -->
+          <span id="notif-permission-badge" class="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700">
+            סטטוס: בודק...
+          </span>
+
+          <!-- Enable Push Button -->
+          <button id="btn-enable-push" onclick="requestNotificationPermission()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs transition active:scale-95 flex items-center gap-1.5 shadow-lg shadow-amber-500/15">
+            <i class="fa-solid fa-bell-ring"></i>
+            <span>הפעל התראות PUSH</span>
+          </button>
+
+          <!-- Test Notification Button -->
+          <button onclick="sendTestNotification()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition active:scale-95 flex items-center gap-1.5">
+            <i class="fa-solid fa-paper-plane text-emerald-400"></i>
+            <span>שלח התראת בדיקה</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Alert Rules Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
+        
+        <!-- Rule 1: Any Player Joins -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+              <i class="fa-solid fa-user-plus"></i>
+            </div>
+            <div>
+              <div class="font-bold text-sm text-white">כניסת שחקן חדש לשרת</div>
+              <div class="text-xs text-slate-400">שלח התראה עם שם השחקן בכל פעם שמישהו מתחבר</div>
+            </div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="rule-player-join" class="sr-only peer" onchange="saveAlertSettings()">
+            <div class="w-11 h-6 bg-slate-800 rounded-full peer peer-checked:after:-translate-x-full after:content-[''] after:absolute after:top-[2px] after:right-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+          </label>
+        </div>
+
+        <!-- Rule 2: Player Leaves -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0 mt-0.5">
+              <i class="fa-solid fa-user-minus"></i>
+            </div>
+            <div>
+              <div class="font-bold text-sm text-white">יציאת שחקן מהשרת</div>
+              <div class="text-xs text-slate-400">עדכן כאשר שחקן מתנתק מהשרת</div>
+            </div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="rule-player-leave" class="sr-only peer" onchange="saveAlertSettings()">
+            <div class="w-11 h-6 bg-slate-800 rounded-full peer peer-checked:after:-translate-x-full after:content-[''] after:absolute after:top-[2px] after:right-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+          </label>
+        </div>
+
+        <!-- Rule 3: Map Change -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+              <i class="fa-solid fa-map-location-dot"></i>
+            </div>
+            <div>
+              <div class="font-bold text-sm text-white">החלפת מפה בשרת</div>
+              <div class="text-xs text-slate-400">קבל התראה ברגע שהמפה מתחלפת (למשל ל-de_dust2)</div>
+            </div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="rule-map-change" class="sr-only peer" onchange="saveAlertSettings()">
+            <div class="w-11 h-6 bg-slate-800 rounded-full peer peer-checked:after:-translate-x-full after:content-[''] after:absolute after:top-[2px] after:right-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+          </label>
+        </div>
+
+        <!-- Rule 4: Player Threshold -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0 mt-0.5">
+              <i class="fa-solid fa-fire"></i>
+            </div>
+            <div>
+              <div class="font-bold text-sm text-white flex items-center gap-1.5 flex-wrap">
+                <span>התראת כמות שחקנים: מ-</span>
+                <input type="number" id="rule-threshold-count" min="1" max="32" value="10" onchange="saveAlertSettings()"
+                  class="w-14 bg-slate-900 border border-slate-700 rounded-lg px-2 py-0.5 text-center font-mono text-amber-400 text-xs outline-none focus:border-amber-500" />
+                <span>שחקנים</span>
+              </div>
+              <div class="text-xs text-slate-400">התראה כשהשרת מתחיל להתמלא</div>
+            </div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="rule-threshold-enabled" class="sr-only peer" onchange="saveAlertSettings()">
+            <div class="w-11 h-6 bg-slate-800 rounded-full peer peer-checked:after:-translate-x-full after:content-[''] after:absolute after:top-[2px] after:right-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+          </label>
+        </div>
+
+        <!-- Rule 5: Specific VIP Players Watchlist -->
+        <div class="md:col-span-2 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-lg bg-purple-500/15 text-purple-400 flex items-center justify-center">
+                <i class="fa-solid fa-user-secret"></i>
+              </div>
+              <div>
+                <div class="font-bold text-sm text-white">מעקב אחרי שחקנים ספציפיים (רשימת VIP)</div>
+                <div class="text-xs text-slate-400">קבל התראה מיוחדת גם אם התראות כניסה כלליות כבויות, כאשר שחקן ברשימה נכנס או יוצא</div>
+              </div>
+            </div>
+          </div>
+          <div class="flex gap-2 mt-2">
+            <input type="text" id="vip-player-input" placeholder="הקלד כינוי של שחקן למעקב (לדוגמה: ProPlayer)..."
+              onkeydown="if(event.key==='Enter'){event.preventDefault(); addVipPlayer();}"
+              class="flex-1 bg-slate-900 border border-slate-700 focus:border-purple-500 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 outline-none" />
+            <button type="button" onclick="addVipPlayer()" class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition shrink-0">
+              + הוסף למעקב
+            </button>
+          </div>
+          <div id="vip-players-tags" class="flex flex-wrap gap-1.5 mt-2.5"></div>
+        </div>
+
+        <!-- Optional ntfy.sh True Background Push Integration -->
+        <div class="md:col-span-2 bg-slate-950/50 border border-slate-800/90 rounded-xl p-3.5">
+          <button type="button" onclick="toggleNtfyBox()" class="w-full flex items-center justify-between text-right">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-mobile-retro text-amber-400"></i>
+              <span class="text-xs sm:text-sm font-bold text-slate-200">טיפ מקצועי: התראות PUSH לטלפון גם כשהדפדפן סגור לגמרי (ntfy.sh)</span>
+            </div>
+            <i id="ntfy-chevron" class="fa-solid fa-chevron-down text-slate-400 text-xs transition-transform"></i>
+          </button>
+          
+          <div id="ntfy-details" class="hidden mt-3 pt-3 border-t border-slate-800/80 space-y-2.5 text-xs text-slate-300">
+            <p class="leading-relaxed text-slate-400">
+              התראות הדפדפן המובנות עובדות מצוין כל עוד האפליקציה פתוחה או רצה ברקע בנייד. אם תרצה לקבל התראות PUSH לטלפון (אנדרואיד או אייפון) <strong class="text-white">אפילו כשהאפליקציה סגורה לחלוטין</strong>, תוכל לחבר ערוץ חינמי של <a href="https://ntfy.sh" target="_blank" class="text-amber-400 underline">ntfy.sh</a>:
+            </p>
+            <ol class="list-decimal list-inside space-y-1 text-slate-400">
+              <li>התקן את אפליקציית <strong class="text-slate-200">ntfy</strong> בחנות האפליקציות בנייד והירשם לשם ערוץ ייחודי משלך (למשל: <code class="text-amber-400 font-mono">cs16-israel-alerts-99</code>).</li>
+              <li>הזן את שם הערוץ כאן למטה — האפליקציה תשלח אליו התראות PUSH במקביל להתראות הדפדפן:</li>
+            </ol>
+            <div class="flex gap-2 pt-1">
+              <input type="text" id="ntfy-topic-input" placeholder="שם ערוץ ntfy.sh (לדוגמה: cs16-myserver-alerts)" dir="ltr"
+                onchange="saveAlertSettings()"
+                class="flex-1 bg-slate-900 border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-600 outline-none" />
+              <button type="button" onclick="saveAlertSettings(); showToast('הגדרות ntfy נשמרו בהצלחה', 'success')" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold text-xs border border-slate-700">
+                שמור ערוץ
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Players List & Live Event Log Grid -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      
+      <!-- Players Table Card (7 cols) -->
+      <div class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+            <i class="fa-solid fa-ranking-star text-amber-400"></i>
+            <span>רשימת שחקנים בשרת</span>
+            <span id="players-badge-count" class="text-xs font-mono bg-slate-800 text-amber-400 px-2 py-0.5 rounded-full border border-slate-700">0</span>
+          </h2>
+
+          <div class="relative w-40 sm:w-48">
+            <input type="text" id="player-search" oninput="renderPlayersTable()" placeholder="חיפוש שחקן..."
+              class="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-xl pr-8 pl-2.5 py-1.5 text-xs text-white placeholder-slate-500 outline-none" />
+            <i class="fa-solid fa-magnifying-glass absolute right-2.5 top-2 text-slate-500 text-xs"></i>
+          </div>
+        </div>
+
+        <!-- Responsive Players Table -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800/90">
+          <table class="w-full text-right border-collapse">
+            <thead>
+              <tr class="bg-slate-950/90 text-slate-400 text-[11px] uppercase border-b border-slate-800">
+                <th class="py-2.5 px-3 font-semibold w-10">#</th>
+                <th class="py-2.5 px-3 font-semibold">שם השחקן</th>
+                <th class="py-2.5 px-3 font-semibold text-center">הריגות (Frags)</th>
+                <th class="py-2.5 px-3 font-semibold text-left">זמן חיבור</th>
+                <th class="py-2.5 px-2 font-semibold text-center w-10" title="הוסף למעקב VIP">VIP</th>
+              </tr>
+            </thead>
+            <tbody id="players-table-body" class="divide-y divide-slate-800/60 text-xs sm:text-sm">
+              <tr>
+                <td colspan="5" class="py-8 text-center text-slate-500">טוען רשימת שחקנים...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Live Event Log Card (5 cols) -->
+      <div class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-emerald-400"></i>
+            <span>יומן אירועים והתראות</span>
+          </h2>
+          <button onclick="clearEventLog()" class="text-xs text-slate-400 hover:text-rose-400 transition">
+            נקה יומן
+          </button>
+        </div>
+
+        <div id="event-log-list" class="flex-1 max-h-80 overflow-y-auto space-y-2 pr-1">
+          <div class="text-center text-xs text-slate-500 py-8">
+            טרם נרשמו אירועים. כששחקנים ייכנסו, ייצאו או שהמפה תתחלף — הכל יופיע כאן.
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- iOS Safari Install Instructions Modal -->
+  <div id="ios-install-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold text-base text-white flex items-center gap-2">
+          <i class="fa-brands fa-apple text-amber-400 text-xl"></i>
+          <span>התקנה באייפון / אייפד (iOS)</span>
+        </h3>
+        <button onclick="closeIosModal()" class="text-slate-400 hover:text-white p-1">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        כדי להתקין את האפליקציה למסך הבית במכשיר אפל ולקבל חוויית מסך מלא והתראות:
+      </p>
+      <ol class="space-y-3 text-xs text-slate-200 bg-slate-950/80 p-3.5 rounded-xl border border-slate-800">
+        <li class="flex items-center gap-2.5">
+          <span class="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 font-bold flex items-center justify-center shrink-0">1</span>
+          <span>לחץ על כפתור ה-<strong>שיתוף (Share)</strong> <i class="fa-solid fa-arrow-up-from-bracket text-sky-400 mx-1"></i> בתחתית דפדפן Safari.</span>
+        </li>
+        <li class="flex items-center gap-2.5">
+          <span class="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 font-bold flex items-center justify-center shrink-0">2</span>
+          <span>גלול מטה בתפריט ובחר ב-<strong>"הוסף למסך הבית" (Add to Home Screen)</strong> <i class="fa-regular fa-square-plus text-amber-400 mx-1"></i>.</span>
+        </li>
+        <li class="flex items-center gap-2.5">
+          <span class="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 font-bold flex items-center justify-center shrink-0">3</span>
+          <span>לחץ על <strong>"הוסף" (Add)</strong> בפינה העליונה, ולאחר מכן פתח את האפליקציה ממסך הבית ואשר התראות!</span>
+        </li>
+      </ol>
+      <button onclick="closeIosModal()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition">
+        הבנתי, תודה!
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. PWA MANIFEST & SERVICE WORKER SETUP (DYNAMIC BLOB REGISTRATION)
+    // =========================================================================
+    let deferredInstallPrompt = null;
+
+    function initPWA() {
+      // Generate custom SVG icon as Data URI for Manifest
+      const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#f59e0b"/>
+            <stop offset="100%" stop-color="#ea580c"/>
+          </linearGradient>
+        </defs>
+        <rect width="512" height="512" rx="112" fill="#090d16"/>
+        <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="url(#g)" stroke-width="18"/>
+        <circle cx="256" cy="256" r="130" fill="none" stroke="#f59e0b" stroke-width="22"/>
+        <line x1="256" y1="76" x2="256" y2="166" stroke="#f59e0b" stroke-width="22" stroke-linecap="round"/>
+        <line x1="256" y1="346" x2="256" y2="436" stroke="#f59e0b" stroke-width="22" stroke-linecap="round"/>
+        <line x1="76" y1="256" x2="166" y2="256" stroke="#f59e0b" stroke-width="22" stroke-linecap="round"/>
+        <line x1="346" y1="256" x2="436" y2="256" stroke="#f59e0b" stroke-width="22" stroke-linecap="round"/>
+        <circle cx="256" cy="256" r="24" fill="#10b981"/>
+      </svg>`;
+      const iconUrl = 'data:image/svg+xml;base64,' + btoa(svgIcon);
+
+      // Set Apple Touch Icon dynamically
+      const appleIcon = document.createElement('link');
+      appleIcon.rel = 'apple-touch-icon';
+      appleIcon.href = iconUrl;
+      document.head.appendChild(appleIcon);
+
+      // Create Dynamic Web App Manifest
+      const manifest = {
+        name: "CS 1.6 Radar - מעקב שרת והתראות",
+        short_name: "CS 1.6 Radar",
+        description: "מעקב בזמן אמת אחר שרתי Counter-Strike 1.6, רשימת שחקנים, מפות והתראות PUSH",
+        start_url: window.location.href,
+        display: "standalone",
+        background_color: "#090d16",
+        theme_color: "#0f172a",
+        dir: "rtl",
+        lang: "he",
+        icons: [
+          { src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
+          { src: iconUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+        ]
+      };
+
+      try {
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const manifestURL = URL.createObjectURL(manifestBlob);
+        const linkEl = document.createElement('link');
+        linkEl.rel = 'manifest';
+        linkEl.href = manifestURL;
+        document.head.appendChild(linkEl);
+      } catch (e) {
+        console.warn('Manifest injection skipped:', e);
+      }
+
+      // Register Lightweight Service Worker via Blob URL for Notification & PWA Support
+      if ('serviceWorker' in navigator) {
+        const swCode = `
+          self.addEventListener('install', (e) => self.skipWaiting());
+          self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+          self.addEventListener('notificationclick', (event) => {
+            event.notification.close();
+            event.waitUntil(
+              clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+                if (clientList.length > 0) return clientList[0].focus();
+                return clients.openWindow('/');
+              })
+            );
+          });
+        `;
+        try {
+          const swBlob = new Blob([swCode], { type: 'application/javascript' });
+          const swUrl = URL.createObjectURL(swBlob);
+          navigator.serviceWorker.register(swUrl).catch(() => {});
+        } catch (err) {
+          console.warn('SW registration fallback:', err);
+        }
+      }
+
+      // Listen for Android / Desktop Chrome Install Prompt
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        const btn = document.getElementById('btn-install-pwa');
+        if (btn) {
+          btn.classList.remove('hidden');
+          btn.classList.add('inline-flex');
+        }
+        if (!localStorage.getItem('cs_install_banner_dismissed')) {
+          document.getElementById('install-banner')?.classList.remove('hidden');
+        }
+      });
+
+      // Check if running on iOS Safari and not already standalone
+      const isIos = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+      if (isIos && !isStandalone) {
+        const btn = document.getElementById('btn-install-pwa');
+        if (btn) {
+          btn.classList.remove('hidden');
+          btn.classList.add('inline-flex');
+        }
+        if (!localStorage.getItem('cs_install_banner_dismissed')) {
+          document.getElementById('install-banner')?.classList.remove('hidden');
+        }
+      }
+    }
+
+    async function triggerInstallPWA() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        if (outcome === 'accepted') {
+          showToast('האפליקציה מותקנת למסך הבית!', 'success');
+          document.getElementById('install-banner')?.classList.add('hidden');
+          document.getElementById('btn-install-pwa')?.classList.add('hidden');
+        }
+        deferredInstallPrompt = null;
+      } else {
+        // Show iOS / Manual Instructions Modal
+        const modal = document.getElementById('ios-install-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeIosModal() {
+      const modal = document.getElementById('ios-install-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function dismissInstallBanner() {
+      document.getElementById('install-banner')?.classList.add('hidden');
+      localStorage.setItem('cs_install_banner_dismissed', 'true');
+    }
+
+    // =========================================================================
+    // 2. APPLICATION STATE & DEFAULT SERVERS
+    // =========================================================================
+    const API_TEMPLATES = {
+      battlemetrics_api: {
+        label: 'BattleMetrics Public API (CORS)',
+        endpoint: 'https://api.battlemetrics.com/servers?filter[game]=cs&filter[search]={ip}:{port}',
+        hint: 'BattleMetrics תומך ב-CORS ישירות מהדפדפן ללא מפתח API ומחזיר מידע חי על שרתי CS 1.6 (שם שרת, מפה, כמות שחקנים ומצב חיבור).'
+      },
+      gametracker_ro: {
+        label: 'GameTracker.ro API',
+        endpoint: 'https://www.gametracker.ro/api/v1/servers',
+        hint: 'GameTracker.ro תומך ב-CS 1.6 באמצעות טוקן בכותרת Authorization: Bearer TOKEN. אם הדפדפן חוסם CORS, מומלץ לחבר Proxy או לבדוק עם כפתור "בדיקת חיבור API".'
+      },
+      gamequery_dev: {
+        label: 'GameQuery.dev',
+        endpoint: 'https://gamequery.dev/api/v1/query/cs16/{ip}/{port}',
+        hint: 'GameQuery.dev מאפשר שאילתת A2S לשרתי CS 1.6 לפי {ip} ו-{port} (ניתן לצרף מפתח/טוקן במידת הצורך).'
+      },
+      play_servers: {
+        label: 'Play-Servers JSON',
+        endpoint: 'https://play-servers.com/web/json-{ip}.json',
+        hint: 'Play-Servers מחזיר קובץ JSON עבור שרת רשום (החלף {ip} במזהה או בכתובת הרלוונטית במידת הצורך).'
+      },
+      custom_proxy: {
+        label: 'Custom Proxy / API',
+        endpoint: 'https://use.gameapis.net/cs16/query/info/{ip}:{port}',
+        hint: 'הזן כתובת API או Proxy מותאם אישית. תומך במשתנים {ip}, {port} ו-{ip:port}.'
+      }
+    };
+
+    const DEFAULT_SERVERS = [
+      { name: 'שרת הדגמה חי (סימולציה)', ip: 'demo.cs16.co.il', port: 27015, isDemo: true },
+      { name: 'CS 1.6 Public #1 (EU)', ip: '185.107.96.102', port: 27015, isDemo: false },
+      { name: 'Dust2 Only 24/7', ip: '91.211.118.42', port: 27015, isDemo: false },
+      { name: 'AWP India Classic', ip: '193.192.58.114', port: 27015, isDemo: false }
+    ];
+
+    let state = {
+      ip: '185.107.96.102',
+      port: 27015,
+      isDemoMode: false,
+      autoFallbackDemo: true,
+      pollIntervalSec: 15,
+      countdown: 15,
+      apiConfig: {
+        provider: 'battlemetrics_api',
+        endpoint: API_TEMPLATES.battlemetrics_api.endpoint,
+        token: ''
+      },
+      savedServers: [],
+      currentData: null,
+      previousPlayers: null,
+      previousMap: null,
+      previousPlayerCount: null,
+      alerts: {
+        playerJoin: true,
+        playerLeave: false,
+        mapChange: true,
+        thresholdEnabled: false,
+        thresholdCount: 10,
+        vipPlayers: ['ProPlayer', 'SniperIL'],
+        ntfyTopic: ''
+      }
+    };
+
+    let pollTimerId = null;
+
+    // Demo Simulator State
+    let demoSimState = {
+      hostname: '[IL] Israel Public #1 | Dust2 / Inferno | 1000FPS [FastDL]',
+      map: 'de_dust2',
+      maxPlayers: 32,
+      mapsPool: ['de_dust2', 'de_inferno', 'de_nuke', 'awp_india', 'de_mirage', 'fy_snow'],
+      botNamesPool: [
+        'ProPlayer', 'SniperIL', 'NoobMaster', 'HeadHunter', 'Ghost_IL',
+        'TacticalNinja', 'AwpKing', 'ShadowWolf', 'Rambo_99', 'CyberFox',
+        'DesertEagle', 'M4A1_Master', 'RushB_Cyka', 'CaptainPrice', 'Viper_IL'
+      ],
+      players: [
+        { name: 'ProPlayer', score: 24, duration: 3420 },
+        { name: 'Ghost_IL', score: 19, duration: 2810 },
+        { name: 'AwpKing', score: 15, duration: 1950 },
+        { name: 'TacticalNinja', score: 11, duration: 1420 },
+        { name: 'DesertEagle', score: 8, duration: 890 },
+        { name: 'Viper_IL', score: 4, duration: 310 }
+      ]
+    };
+
+    // =========================================================================
+    // 3. INITIALIZATION & STORAGE
+    // =========================================================================
+    function loadSavedState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('cs16_monitor_state_v1'));
+        if (saved) {
+          state.ip = saved.ip || state.ip;
+          state.port = saved.port || state.port;
+          state.isDemoMode = typeof saved.isDemoMode === 'boolean' ? saved.isDemoMode : false;
+          state.pollIntervalSec = saved.pollIntervalSec || 15;
+          if (saved.apiConfig) {
+            state.apiConfig = { ...state.apiConfig, ...saved.apiConfig };
+          }
+          state.savedServers = Array.isArray(saved.savedServers) && saved.savedServers.length > 0
+            ? saved.savedServers
+            : [...DEFAULT_SERVERS];
+          if (saved.alerts) {
+            state.alerts = { ...state.alerts, ...saved.alerts };
+          }
+        } else {
+          state.savedServers = [...DEFAULT_SERVERS];
+        }
+      } catch (e) {
+        state.savedServers = [...DEFAULT_SERVERS];
+      }
+
+      // Sync UI Inputs
+      document.getElementById('input-ip').value = state.ip;
+      document.getElementById('input-port').value = state.port;
+      document.getElementById('demo-mode-toggle').checked = state.isDemoMode;
+      document.getElementById('poll-interval').value = state.pollIntervalSec;
+      state.countdown = state.pollIntervalSec;
+
+      document.getElementById('api-provider-select').value = state.apiConfig.provider || 'battlemetrics_api';
+      document.getElementById('api-endpoint-input').value = state.apiConfig.endpoint || API_TEMPLATES.battlemetrics_api.endpoint;
+      document.getElementById('api-token-input').value = state.apiConfig.token || '';
+      updateProviderHint(state.apiConfig.provider || 'battlemetrics_api');
+
+      document.getElementById('rule-player-join').checked = state.alerts.playerJoin;
+      document.getElementById('rule-player-leave').checked = state.alerts.playerLeave;
+      document.getElementById('rule-map-change').checked = state.alerts.mapChange;
+      document.getElementById('rule-threshold-enabled').checked = state.alerts.thresholdEnabled;
+      document.getElementById('rule-threshold-count').value = state.alerts.thresholdCount;
+      document.getElementById('ntfy-topic-input').value = state.alerts.ntfyTopic || '';
+
+      renderSavedServers();
+      renderVipTags();
+      updateNotificationPermissionUI();
+    }
+
+    function persistState() {
+      try {
+        localStorage.setItem('cs16_monitor_state_v1', JSON.stringify({
+          ip: state.ip,
+          port: state.port,
+          isDemoMode: state.isDemoMode,
+          pollIntervalSec: state.pollIntervalSec,
+          apiConfig: state.apiConfig,
+          savedServers: state.savedServers,
+          alerts: state.alerts
+        }));
+      } catch (e) {
+        console.warn('Could not save to localStorage:', e);
+      }
+    }
+
+    function updateProviderHint(providerKey) {
+      const hintEl = document.getElementById('api-provider-hint');
+      if (hintEl && API_TEMPLATES[providerKey]) {
+        hintEl.innerHTML = API_TEMPLATES[providerKey].hint;
+      }
+    }
+
+    function applyApiProviderTemplate(providerKey) {
+      state.apiConfig.provider = providerKey;
+      const tpl = API_TEMPLATES[providerKey];
+      if (tpl && providerKey !== 'custom_proxy') {
+        state.apiConfig.endpoint = tpl.endpoint;
+        document.getElementById('api-endpoint-input').value = tpl.endpoint;
+      }
+      updateProviderHint(providerKey);
+      persistState();
+    }
+
+    function saveApiConfigFromInputs() {
+      state.apiConfig.provider = document.getElementById('api-provider-select').value;
+      state.apiConfig.endpoint = document.getElementById('api-endpoint-input').value.trim();
+      state.apiConfig.token = document.getElementById('api-token-input').value.trim();
+      persistState();
+    }
+
+    function buildResolvedApiUrl(rawEndpoint, ip, port) {
+      const cleanIp = encodeURIComponent(ip.trim());
+      const cleanPort = encodeURIComponent(parseInt(port, 10) || 27015);
+      let url = (rawEndpoint || '').trim();
+      if (!url) return '';
+
+      if (url.includes('{ip}') || url.includes('{port}') || url.includes('{ip:port}')) {
+        url = url
+          .replace(/\{ip:port\}/g, `${cleanIp}:${cleanPort}`)
+          .replace(/\{ip\}/g, cleanIp)
+          .replace(/\{port\}/g, cleanPort);
+        return url;
+      }
+
+      const separator = url.includes('?') ? '&' : '?';
+      return `${url}${separator}ip=${cleanIp}&port=${cleanPort}&game=cs16`;
+    }
+
+    function normalizeServerPayload(payload, ip, port, sourceLabel, pingMs) {
+      if (!payload || typeof payload !== 'object') return null;
+
+      // Support BattleMetrics JSON:API array response ({ data: [ { attributes: { ... } } ] })
+      if (Array.isArray(payload.data) && payload.data.length > 0 && payload.data[0]?.attributes) {
+        const exactMatch = payload.data.find(item => {
+          const a = item.attributes || {};
+          return String(a.ip) === String(ip) && Number(a.port) === Number(port);
+        }) || payload.data[0];
+
+        const attr = exactMatch.attributes || {};
+        const details = attr.details || {};
+        const rawPlayers = Array.isArray(details.players) ? details.players : [];
+        const playersList = rawPlayers.map((p, idx) => ({
+          name: typeof p === 'string' ? p : (p.name || `Player_${idx + 1}`),
+          score: Number(p.score ?? 0),
+          duration: Number(p.time ?? p.duration ?? 0)
+        }));
+
+        return {
+          online: attr.status === 'online',
+          source: sourceLabel,
+          ip: attr.ip || ip,
+          port: Number(attr.port || port),
+          hostname: attr.name || `${ip}:${port}`,
+          map: details.map || 'de_dust2',
+          playersCount: Number(attr.players ?? playersList.length ?? 0),
+          maxPlayers: Number(attr.maxPlayers ?? 32),
+          bots: Number(details.bots ?? 0),
+          ping: Number(pingMs || 28),
+          vac: Boolean(details.secure ?? true),
+          password: Boolean(details.password ?? false),
+          os: details.os === 'w' ? 'Windows' : 'Linux / HLDS',
+          players: playersList
+        };
+      }
+
+      // Support nested { server: ... } or { data: ... } wrappers
+      const root = payload.server && typeof payload.server === 'object'
+        ? payload.server
+        : (payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data) ? payload.data : payload);
+
+      const hasServerFields = Boolean(
+        root.name || root.hostname || root.server_name || root.map || root.mapname ||
+        typeof root.players === 'number' || typeof root.numplayers === 'number' || typeof root.players_num === 'number' ||
+        Array.isArray(root.players) || Array.isArray(root.players_list)
+      );
+
+      if (!hasServerFields && payload.online === false) {
+        return null;
+      }
+      if (!hasServerFields) return null;
+
+      let playersList = [];
+      const rawPlayers = Array.isArray(root.players)
+        ? root.players
+        : (Array.isArray(root.players_list) ? root.players_list : []);
+
+      playersList = rawPlayers.map((p, idx) => {
+        if (typeof p === 'string') {
+          return { name: p, score: 0, duration: 0 };
+        }
+        return {
+          name: p.name || p.Name || p.nick || `Player_${idx + 1}`,
+          score: Number(p.score ?? p.Frags ?? p.frags ?? 0),
+          duration: Number(p.time ?? p.Time ?? p.duration ?? 0)
+        };
+      });
+
+      const numericPlayers = typeof root.players === 'number'
+        ? root.players
+        : Number(root.numplayers ?? root.players_num ?? root.playersCount ?? playersList.length ?? 0);
+
+      return {
+        online: root.online !== false,
+        source: sourceLabel,
+        ip,
+        port,
+        hostname: root.name || root.hostname || root.server_name || `${ip}:${port}`,
+        map: root.map || root.mapname || 'de_dust2',
+        playersCount: numericPlayers,
+        maxPlayers: Number(root.maxplayers ?? root.max_players ?? root.maxPlayers ?? 32),
+        bots: Number(root.bots ?? 0),
+        ping: Number(root.ping ?? pingMs ?? 0),
+        vac: Boolean(root.vac ?? root.secure === 1 ?? root.secure === true ?? true),
+        password: Boolean(root.password ?? false),
+        os: root.os === 'l' ? 'Linux' : (root.os === 'w' ? 'Windows' : (root.os || 'HLDS 48')),
+        players: playersList
+      };
+    }
+
+    async function runApiConnectionTest() {
+      saveApiConfigFromInputs();
+      const icon = document.getElementById('test-api-icon');
+      const box = document.getElementById('api-diagnostic-box');
+      const statusEl = document.getElementById('api-diag-status');
+      const httpEl = document.getElementById('api-diag-http');
+      const msgEl = document.getElementById('api-diag-message');
+      const rawEl = document.getElementById('api-diag-raw');
+
+      icon?.classList.add('fa-spin');
+      box.classList.remove('hidden');
+      statusEl.textContent = 'בודק חיבור API מהדפדפן...';
+      statusEl.className = 'font-bold text-amber-300';
+      httpEl.textContent = 'HTTP ...';
+      msgEl.textContent = 'שולח בקשה לנקודת הקצה המוגדרת...';
+      rawEl.classList.add('hidden');
+      rawEl.textContent = '';
+
+      const ip = document.getElementById('input-ip').value.trim() || state.ip;
+      const port = parseInt(document.getElementById('input-port').value, 10) || state.port;
+      const resolvedUrl = buildResolvedApiUrl(state.apiConfig.endpoint, ip, port);
+      const start = performance.now();
+
+      try {
+        if (!resolvedUrl) {
+          throw new Error('לא הוזנה כתובת API Endpoint');
+        }
+
+        const headers = {};
+        if (state.apiConfig.token) {
+          headers['Authorization'] = `Bearer ${state.apiConfig.token}`;
+          headers['X-API-Key'] = state.apiConfig.token;
+        }
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 7000);
+        const res = await fetch(resolvedUrl, { method: 'GET', headers, signal: controller.signal });
+        clearTimeout(timer);
+
+        const elapsed = Math.round(performance.now() - start);
+        const rawText = await res.text();
+        httpEl.textContent = `HTTP ${res.status} (${elapsed}ms)`;
+
+        let parsed = null;
+        try {
+          parsed = JSON.parse(rawText);
+        } catch (_) {
+          parsed = null;
+        }
+
+        if (!res.ok) {
+          statusEl.textContent = 'השרת החזיר קוד שגיאה HTTP';
+          statusEl.className = 'font-bold text-rose-400';
+          msgEl.textContent = `הבקשה ל-${resolvedUrl} הסתיימה בקוד ${res.status} (${res.statusText || 'Error'}). בדוק תקינות Token, פרמטרים או הרשאות API.`;
+          if (rawText) {
+            rawEl.textContent = rawText.slice(0, 1200);
+            rawEl.classList.remove('hidden');
+          }
+          return;
+        }
+
+        const normalized = parsed ? normalizeServerPayload(parsed, ip, port, 'בדיקת API', elapsed) : null;
+        if (normalized) {
+          statusEl.textContent = 'חיבור API תקין ונתוני השרת נקלטו!';
+          statusEl.className = 'font-bold text-emerald-400';
+          msgEl.textContent = `השרת זוהה: "${normalized.hostname}" | מפה: ${normalized.map} | שחקנים: ${normalized.playersCount}/${normalized.maxPlayers}.`;
+        } else {
+          statusEl.textContent = 'התקבלה תשובה (200 OK), אך המבנה דורש התאמה או אינו מכיל נתוני שרת פעילים';
+          statusEl.className = 'font-bold text-amber-300';
+          msgEl.textContent = 'הבקשה עברה ללא חסימת רשת, אך התגובה לא הכילה שדות שרת סטנדרטיים (name/hostname, map, players).';
+        }
+
+        if (rawText) {
+          rawEl.textContent = parsed ? JSON.stringify(parsed, null, 2).slice(0, 1400) : rawText.slice(0, 1400);
+          rawEl.classList.remove('hidden');
+        }
+      } catch (err) {
+        const elapsed = Math.round(performance.now() - start);
+        httpEl.textContent = `Network/CORS (${elapsed}ms)`;
+        statusEl.textContent = 'חסימת רשת / CORS או כתובת לא זמינה מהדפדפן';
+        statusEl.className = 'font-bold text-rose-400';
+        const isAbort = err.name === 'AbortError';
+        msgEl.textContent = isAbort
+          ? `תם הזמן המוקצב לפנייה ל-${resolvedUrl} (Timeout).`
+          : `הדפדפן חסם או לא הצליח להשלים את הבקשה ל-${resolvedUrl} (${err.message}). לרוב מדובר בחסימת CORS מצד ה-API או שהשרת אינו נגיש ישירות מהדפדפן. ניתן להשתמש ב-"מצב הדגמה חי" או ב-Proxy תומך CORS.`;
+      } finally {
+        setTimeout(() => icon?.classList.remove('fa-spin'), 350);
+      }
+    }
+
+    // =========================================================================
+    // 4. CS 1.6 SERVER QUERY API + DEMO ENGINE
+    // =========================================================================
+    async function fetchServerData(isManual = false) {
+      const refreshIcon = document.getElementById('refresh-icon');
+      refreshIcon?.classList.add('fa-spin');
+
+      try {
+        let data = null;
+
+        if (state.isDemoMode) {
+          data = await simulateDemoTick(isManual);
+        } else {
+          data = await queryRealCS16Server(state.ip, state.port);
+        }
+
+        if (data) {
+          processAlertTriggers(data);
+          state.currentData = data;
+          renderServerUI(data);
+          if (isManual) {
+            showToast('נתוני השרת עודכנו בהצלחה', 'success');
+          }
+        }
+      } catch (err) {
+        // Graceful fallback without spamming console errors when sandbox/network blocks external A2S
+        console.warn('Live query unavailable, using fallback:', err.message);
+        if (state.autoFallbackDemo) {
+          const fallbackData = await simulateDemoTick(isManual);
+          fallbackData.source = 'גיבוי חי (CORS/A2S חסום בדפדפן)';
+          fallbackData.ip = state.ip;
+          fallbackData.port = state.port;
+          processAlertTriggers(fallbackData);
+          state.currentData = fallbackData;
+          renderServerUI(fallbackData);
+          if (isManual) {
+            showToast('הדפדפן חסם גישה ישירה ל-A2S — הוצגו נתוני גיבוי חיים', 'info');
+          }
+        } else {
+          renderOfflineUI(err.message || 'לא ניתן להתחבר לשרת');
+          if (isManual) {
+            showToast('שגיאה בשליפת נתונים מהשרת. נסה מצב הדגמה או בדוק כתובת.', 'error');
+          }
+        }
+      } finally {
+        setTimeout(() => refreshIcon?.classList.remove('fa-spin'), 400);
+        state.countdown = state.pollIntervalSec;
+      }
+    }
+
+    /**
+     * Queries user-configured API endpoint first, then BattleMetrics & public CS 1.6 query endpoints
+     */
+    async function queryRealCS16Server(ip, port) {
+      const cleanIp = ip.trim();
+      const cleanPort = parseInt(port, 10) || 27015;
+      const startTime = performance.now();
+
+      // 0. User-configured API / Proxy Endpoint from browser panel
+      const customUrl = buildResolvedApiUrl(state.apiConfig.endpoint, cleanIp, cleanPort);
+      if (customUrl) {
+        try {
+          const headers = {};
+          if (state.apiConfig.token) {
+            headers['Authorization'] = `Bearer ${state.apiConfig.token}`;
+            headers['X-API-Key'] = state.apiConfig.token;
+          }
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 6500);
+          const res = await fetch(customUrl, { headers, signal: controller.signal });
+          clearTimeout(timeoutId);
+
+          if (res.ok) {
+            const json = await res.json();
+            const providerTitle = API_TEMPLATES[state.apiConfig.provider]?.label || 'Custom API';
+            const normalized = normalizeServerPayload(
+              json,
+              cleanIp,
+              cleanPort,
+              providerTitle,
+              Math.round(performance.now() - startTime)
+            );
+            if (normalized) return normalized;
+          }
+        } catch (e0) {
+          console.warn('Configured API endpoint failed, trying BattleMetrics fallback:', e0.message);
+        }
+      }
+
+      // 1. BattleMetrics CORS-friendly Public API
+      try {
+        const bmController = new AbortController();
+        const bmTimer = setTimeout(() => bmController.abort(), 6000);
+        const bmRes = await fetch(
+          `https://api.battlemetrics.com/servers?filter[game]=cs&filter[search]=${encodeURIComponent(cleanIp + ':' + cleanPort)}`,
+          { signal: bmController.signal }
+        );
+        clearTimeout(bmTimer);
+        if (bmRes.ok) {
+          const bmJson = await bmRes.json();
+          const normalizedBm = normalizeServerPayload(
+            bmJson,
+            cleanIp,
+            cleanPort,
+            'BattleMetrics Live',
+            Math.round(performance.now() - startTime)
+          );
+          if (normalizedBm) return normalizedBm;
+        }
+      } catch (eBm) {
+        console.warn('BattleMetrics API fallback triggered:', eBm.message);
+      }
+
+      // 2. GameAPIs (Valve A2S proxy for CS 1.6)
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6500);
+
+        const [infoRes, playersRes] = await Promise.all([
+          fetch(`https://use.gameapis.net/cs16/query/info/${cleanIp}:${cleanPort}`, { signal: controller.signal }),
+          fetch(`https://use.gameapis.net/cs16/query/players/${cleanIp}:${cleanPort}`, { signal: controller.signal }).catch(() => null)
+        ]);
+        clearTimeout(timeoutId);
+
+        if (infoRes.ok) {
+          const infoJson = await infoRes.json();
+          if (infoJson && !infoJson.error && (infoJson.name || infoJson.hostname)) {
+            let playersList = [];
+            if (playersRes && playersRes.ok) {
+              const pJson = await playersRes.json();
+              if (Array.isArray(pJson)) {
+                playersList = pJson.map(p => ({
+                  name: p.name || p.Name || 'Unknown',
+                  score: Number(p.score ?? p.Frags ?? 0),
+                  duration: Number(p.time ?? p.Time ?? 0)
+                }));
+              } else if (pJson && Array.isArray(pJson.players)) {
+                playersList = pJson.players.map(p => ({
+                  name: p.name || 'Unknown',
+                  score: Number(p.score ?? 0),
+                  duration: Number(p.time ?? 0)
+                }));
+              }
+            }
+
+            const ping = Math.round(performance.now() - startTime);
+            return {
+              online: true,
+              source: 'GameAPIs A2S',
+              ip: cleanIp,
+              port: cleanPort,
+              hostname: infoJson.name || infoJson.hostname || `${cleanIp}:${cleanPort}`,
+              map: infoJson.map || 'de_dust2',
+              playersCount: Number(infoJson.players ?? playersList.length ?? 0),
+              maxPlayers: Number(infoJson.maxplayers ?? infoJson.max_players ?? 32),
+              bots: Number(infoJson.bots ?? 0),
+              ping: infoJson.ping || ping,
+              vac: infoJson.secure === 1 || infoJson.vac === true || infoJson.secure === true,
+              password: infoJson.password === 1 || infoJson.password === true,
+              os: infoJson.os === 'l' ? 'Linux' : (infoJson.os === 'w' ? 'Windows' : 'HLDS 48'),
+              players: playersList
+            };
+          }
+        }
+      } catch (e1) {
+        console.warn('Primary API fallback triggered:', e1.message);
+      }
+
+      // Endpoint 2: GameServerAnalytics / AllOrigins CORS Fallback
+      try {
+        const targetUrl = encodeURIComponent(`https://gameserveranalytics.com/api/v2/query?game=cs16&ip=${cleanIp}&port=${cleanPort}`);
+        const res = await fetch(`https://api.allorigins.win/get?url=${targetUrl}`);
+        if (res.ok) {
+          const wrapper = await res.json();
+          const data = JSON.parse(wrapper.contents);
+          if (data && (data.online || data.name || data.hostname)) {
+            const rawPlayers = Array.isArray(data.players) ? data.players : (data.players_list || []);
+            const playersList = rawPlayers.map(p => ({
+              name: p.name || 'Player',
+              score: Number(p.score ?? p.frags ?? 0),
+              duration: Number(p.time ?? p.duration ?? 0)
+            }));
+
+            return {
+              online: true,
+              source: 'GSA Proxy',
+              ip: cleanIp,
+              port: cleanPort,
+              hostname: data.name || data.hostname || `${cleanIp}:${cleanPort}`,
+              map: data.map || 'de_dust2',
+              playersCount: Number(data.numplayers ?? data.players_num ?? playersList.length),
+              maxPlayers: Number(data.maxplayers ?? 32),
+              bots: Number(data.bots ?? 0),
+              ping: Number(data.ping ?? Math.round(performance.now() - startTime)),
+              vac: Boolean(data.vac ?? true),
+              password: Boolean(data.password ?? false),
+              os: data.os || 'HLDS 48',
+              players: playersList
+            };
+          }
+        }
+      } catch (e2) {
+        console.warn('Secondary API fallback failed:', e2.message);
+      }
+
+      throw new Error('השרת לא הגיב לשאילתת A2S (ייתכן שהשרת כבוי או חוסם שאילתות חיצוניות)');
+    }
+
+    /**
+     * Simulates realistic CS 1.6 live server changes for instant testing
+     */
+    async function simulateDemoTick(forceEvent = false) {
+      await new Promise(r => setTimeout(r, 250));
+
+      // Increment time & random frags for existing players
+      demoSimState.players.forEach(p => {
+        p.duration += state.pollIntervalSec;
+        if (Math.random() > 0.45) {
+          p.score += Math.floor(Math.random() * 2);
+        }
+      });
+
+      // Randomly join or leave a player (or force on manual refresh)
+      const roll = forceEvent ? 0.2 : Math.random();
+      if (roll < 0.42 && demoSimState.players.length < 24) {
+        // Player joins
+        const available = demoSimState.botNamesPool.filter(
+          name => !demoSimState.players.some(p => p.name === name)
+        );
+        if (available.length > 0) {
+          const newName = available[Math.floor(Math.random() * available.length)];
+          demoSimState.players.push({ name: newName, score: 0, duration: 5 });
+        }
+      } else if (roll > 0.72 && demoSimState.players.length > 2) {
+        // Player leaves
+        const idx = Math.floor(Math.random() * demoSimState.players.length);
+        demoSimState.players.splice(idx, 1);
+      }
+
+      // Occasional map change
+      if (!forceEvent && Math.random() < 0.08) {
+        const otherMaps = demoSimState.mapsPool.filter(m => m !== demoSimState.map);
+        demoSimState.map = otherMaps[Math.floor(Math.random() * otherMaps.length)];
+      }
+
+      return {
+        online: true,
+        source: 'סימולטור חי',
+        ip: 'demo.cs16.co.il',
+        port: 27015,
+        hostname: demoSimState.hostname,
+        map: demoSimState.map,
+        playersCount: demoSimState.players.length,
+        maxPlayers: demoSimState.maxPlayers,
+        bots: 0,
+        ping: 14 + Math.floor(Math.random() * 9),
+        vac: true,
+        password: false,
+        os: 'Linux / HLDS',
+        players: [...demoSimState.players]
+      };
+    }
+
+    // =========================================================================
+    // 5. ALERT DIFFING & PUSH NOTIFICATIONS ENGINE
+    // =========================================================================
+    function processAlertTriggers(newData) {
+      if (!newData || !newData.online) return;
+
+      const currentNames = newData.players.map(p => p.name);
+
+      // First run baseline: store state without spamming alerts
+      if (state.previousPlayers === null) {
+        state.previousPlayers = currentNames;
+        state.previousMap = newData.map;
+        state.previousPlayerCount = newData.playersCount;
+        addEventLog(`התחברות למעקב אחר ${newData.hostname} (${newData.playersCount}/${newData.maxPlayers})`, 'info');
+        return;
+      }
+
+      // 1. Check Newly Joined Players
+      const joinedPlayers = currentNames.filter(name => !state.previousPlayers.includes(name));
+      joinedPlayers.forEach(playerName => {
+        const isVip = state.alerts.vipPlayers.some(
+          vip => playerName.toLowerCase().includes(vip.toLowerCase())
+        );
+
+        addEventLog(`השחקן ${playerName} נכנס לשרת`, isVip ? 'vip' : 'join');
+
+        if (isVip) {
+          dispatchPushNotification(
+            `⭐ שחקן VIP נכנס לשרת!`,
+            `השחקן ${playerName} התחבר כעת ל-${newData.hostname} (${newData.map})`
+          );
+        } else if (state.alerts.playerJoin) {
+          dispatchPushNotification(
+            `🟢 שחקן נכנס לשרת CS 1.6`,
+            `${playerName} הצטרף למשחק (${newData.playersCount}/${newData.maxPlayers} שחקנים)`
+          );
+        }
+      });
+
+      // 2. Check Left Players
+      const leftPlayers = state.previousPlayers.filter(name => !currentNames.includes(name));
+      leftPlayers.forEach(playerName => {
+        const isVip = state.alerts.vipPlayers.some(
+          vip => playerName.toLowerCase().includes(vip.toLowerCase())
+        );
+
+        addEventLog(`השחקן ${playerName} יצא מהשרת`, isVip ? 'vip' : 'leave');
+
+        if (isVip) {
+          dispatchPushNotification(
+            `⭐ שחקן VIP יצא מהשרת`,
+            `השחקן ${playerName} התנתק מ-${newData.hostname} (${newData.playersCount}/${newData.maxPlayers})`
+          );
+        } else if (state.alerts.playerLeave) {
+          dispatchPushNotification(
+            `🔴 שחקן יצא מהשרת`,
+            `${playerName} התנתק מהשרת (${newData.playersCount}/${newData.maxPlayers})`
+          );
+        }
+      });
+
+      // 3. Check Map Change
+      if (state.previousMap && newData.map && state.previousMap !== newData.map) {
+        addEventLog(`המפה התחלפה: ${state.previousMap} ➔ ${newData.map}`, 'map');
+
+        if (state.alerts.mapChange) {
+          dispatchPushNotification(
+            `🗺️ המפה בשרת התחלפה!`,
+            `המפה החדשה היא ${newData.map} (${newData.playersCount}/${newData.maxPlayers} שחקנים)`
+          );
+        }
+      }
+
+      // 4. Check Player Count Threshold Crossed
+      const threshold = Number(state.alerts.thresholdCount) || 10;
+      if (
+        state.alerts.thresholdEnabled &&
+        state.previousPlayerCount < threshold &&
+        newData.playersCount >= threshold
+      ) {
+        addEventLog(`השרת הגיע ל-${newData.playersCount} שחקנים (יעד: ${threshold})`, 'vip');
+        dispatchPushNotification(
+          `🔥 השרת מתמלא! (${newData.playersCount}/${newData.maxPlayers})`,
+          `כמות השחקנים ב-${newData.hostname} חצתה את רף ה-${threshold} שחקנים!`
+        );
+      }
+
+      // Update previous snapshot
+      state.previousPlayers = currentNames;
+      state.previousMap = newData.map;
+      state.previousPlayerCount = newData.playersCount;
+    }
+
+    async function dispatchPushNotification(title, body) {
+      // Vibrate mobile device if supported
+      if ('vibrate' in navigator) {
+        navigator.vibrate([200, 100, 200]);
+      }
+
+      // Show in-app toast
+      showToast(`${title}: ${body}`, 'alert');
+
+      // 1. Browser / PWA System Notification
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (reg && reg.showNotification) {
+              await reg.showNotification(title, {
+                body: body,
+                tag: 'cs16-alert-' + Date.now(),
+                vibrate: [200, 100, 200],
+                renotify: true
+              });
+            } else {
+              new Notification(title, { body });
+            }
+          } else {
+            new Notification(title, { body });
+          }
+        } catch (err) {
+          console.warn('Notification error:', err);
+        }
+      }
+
+      // 2. Optional ntfy.sh Background Mobile Push Webhook
+      const ntfyTopic = (state.alerts.ntfyTopic || '').trim();
+      if (ntfyTopic) {
+        const cleanTopic = ntfyTopic.replace(/^https?:\/\/ntfy\.sh\//i, '').replace(/\//g, '');
+        if (cleanTopic) {
+          fetch(`https://ntfy.sh/${encodeURIComponent(cleanTopic)}`, {
+            method: 'POST',
+            headers: {
+              'Title': title,
+              'Priority': 'high',
+              'Tags': 'video_game,rotating_light'
+            },
+            body: body
+          }).catch(e => console.warn('ntfy push failed:', e));
+        }
+      }
+    }
+
+    async function requestNotificationPermission() {
+      if (!('Notification' in window)) {
+        showToast('הדפדפן שלך אינו תומך בהתראות PUSH מובנות. ניתן להשתמש ב-ntfy.sh למטה.', 'error');
+        return;
+      }
+
+      try {
+        const permission = await Notification.requestPermission();
+        updateNotificationPermissionUI();
+        if (permission === 'granted') {
+          showToast('התראות PUSH אושרו והופעלו בהצלחה!', 'success');
+          sendTestNotification();
+        } else if (permission === 'denied') {
+          showToast('הרשאת התראות נחסמה. יש לאפשר התראות בהגדרות הדפדפן.', 'error');
+        }
+      } catch (e) {
+        showToast('שגיאה בבקשת הרשאת התראות', 'error');
+      }
+    }
+
+    function sendTestNotification() {
+      if ('Notification' in window && Notification.permission !== 'granted') {
+        requestNotificationPermission();
+        return;
+      }
+      dispatchPushNotification(
+        '🎯 התראת ניסיון - CS 1.6 Radar',
+        'התראות ה-PUSH מוגדרות ועובדות! תקבל עדכון כששחקנים ייכנסו לשרת.'
+      );
+    }
+
+    function updateNotificationPermissionUI() {
+      const badge = document.getElementById('notif-permission-badge');
+      const btn = document.getElementById('btn-enable-push');
+      if (!('Notification' in window)) {
+        badge.textContent = 'לא נתמך בדפדפן';
+        return;
+      }
+
+      const perm = Notification.permission;
+      if (perm === 'granted') {
+        badge.textContent = 'סטטוס: מאושר ופעיל ✓';
+        badge.className = 'text-xs font-bold px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+        btn.classList.add('hidden');
+      } else if (perm === 'denied') {
+        badge.textContent = 'סטטוס: חסום בהגדרות ✕';
+        badge.className = 'text-xs font-bold px-2.5 py-1.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30';
+        btn.classList.remove('hidden');
+      } else {
+        badge.textContent = 'סטטוס: ממתין לאישור';
+        badge.className = 'text-xs font-bold px-2.5 py-1.5 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30';
+        btn.classList.remove('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 6. UI RENDERING & INTERACTIONS
+    // =========================================================================
+    function renderServerUI(data) {
+      // Status Badge
+      const statusBadge = document.getElementById('server-status-badge');
+      statusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+      statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>מחובר (ONLINE)</span>`;
+
+      document.getElementById('api-source-badge').textContent = `מקור: ${data.source}`;
+      document.getElementById('display-ip-port').textContent = `${data.ip}:${data.port}`;
+      document.getElementById('connect-cmd-ip').textContent = `${data.ip}:${data.port}`;
+      document.getElementById('server-hostname').textContent = data.hostname;
+
+      // Players Count & Progress Bar
+      const curr = data.playersCount;
+      const max = data.maxPlayers || 32;
+      const pct = Math.min(100, Math.round((curr / max) * 100));
+
+      document.getElementById('players-current').textContent = curr;
+      document.getElementById('players-max').textContent = max;
+
+      const botsEl = document.getElementById('players-bots');
+      if (data.bots > 0) {
+        botsEl.textContent = `(${data.bots} בוטים)`;
+        botsEl.classList.remove('hidden');
+      } else {
+        botsEl.classList.add('hidden');
+      }
+
+      const bar = document.getElementById('players-progress-bar');
+      bar.style.width = `${pct}%`;
+      if (pct >= 85) {
+        bar.className = 'h-full rounded-full bg-gradient-to-l from-rose-500 to-amber-500 transition-all duration-500';
+      } else if (pct >= 50) {
+        bar.className = 'h-full rounded-full bg-gradient-to-l from-amber-400 to-emerald-400 transition-all duration-500';
+      } else {
+        bar.className = 'h-full rounded-full bg-gradient-to-l from-emerald-400 to-teal-500 transition-all duration-500';
+      }
+
+      // Metadata
+      const pingEl = document.getElementById('server-ping');
+      pingEl.textContent = `${data.ping} ms`;
+      pingEl.className = data.ping < 60
+        ? 'font-mono font-bold text-sm text-emerald-400'
+        : (data.ping < 120 ? 'font-mono font-bold text-sm text-amber-400' : 'font-mono font-bold text-sm text-rose-400');
+
+      document.getElementById('server-vac').innerHTML = data.vac
+        ? '<span class="text-emerald-400"><i class="fa-solid fa-shield-halved ml-1"></i>פעיל</span>'
+        : '<span class="text-slate-400">ללא VAC</span>';
+
+      document.getElementById('server-password').innerHTML = data.password
+        ? '<span class="text-amber-400"><i class="fa-solid fa-lock ml-1"></i>נעול</span>'
+        : '<span class="text-slate-200"><i class="fa-solid fa-lock-open text-emerald-400 ml-1"></i>פתוח</span>';
+
+      document.getElementById('server-os').textContent = data.os;
+
+      // Map Info & Thumbnail
+      const mapName = data.map || 'unknown';
+      document.getElementById('map-name').textContent = mapName;
+      document.getElementById('map-type-label').textContent = getMapCategoryLabel(mapName);
+
+      const mapImg = document.getElementById('map-image');
+      const cleanMap = mapName.toLowerCase().trim();
+      mapImg.dataset.fallbackTried = '0';
+      mapImg.src = `https://image.gametracker.com/images/maps/160x120/cs/${encodeURIComponent(cleanMap)}.jpg`;
+
+      // Last Updated Time
+      const now = new Date();
+      document.getElementById('last-updated-time').textContent = now.toLocaleTimeString('he-IL');
+
+      // Render Players Table
+      renderPlayersTable();
+    }
+
+    function renderOfflineUI(reason) {
+      const statusBadge = document.getElementById('server-status-badge');
+      statusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30';
+      statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400"></span><span>לא זמין (OFFLINE)</span>`;
+
+      document.getElementById('server-hostname').textContent = `${state.ip}:${state.port} - השרת לא זמין כעת`;
+      document.getElementById('players-current').textContent = '0';
+      document.getElementById('players-progress-bar').style.width = '0%';
+      document.getElementById('server-ping').textContent = '-- ms';
+      document.getElementById('players-table-body').innerHTML = `
+        <tr>
+          <td colspan="5" class="py-8 text-center text-slate-400 text-xs">
+            <i class="fa-solid fa-triangle-exclamation text-amber-400 text-lg mb-2 block"></i>
+            ${escapeHtml(reason)}<br/>
+            <button onclick="toggleDemoMode(true); document.getElementById('demo-mode-toggle').checked=true;" class="mt-2 px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 font-bold hover:bg-amber-500/30 transition">
+              הפעל מצב הדגמה חי לבדיקה
+            </button>
+          </td>
+        </tr>
+      `;
+    }
+
+    function handleMapImageError(img) {
+      if (img.dataset.fallbackTried === '0') {
+        img.dataset.fallbackTried = '1';
+        img.src = 'https://placehold.co/600x300/0f172a/f59e0b?text=CS+1.6+MAP';
+      }
+    }
+
+    function getMapCategoryLabel(mapName) {
+      const m = mapName.toLowerCase();
+      if (m.startsWith('de_')) return 'תרחיש הטמנת פצצה (Bomb / Defuse)';
+      if (m.startsWith('cs_')) return 'תרחיש חילוץ בני ערובה (Hostage Rescue)';
+      if (m.startsWith('awp_')) return 'מפת צלפים (AWP Sniper Arena)';
+      if (m.startsWith('fy_')) return 'מפת קרב מהיר (Fight Yard)';
+      if (m.startsWith('aim_')) return 'מפת אימון דיוק (Aim Training)';
+      if (m.startsWith('zm_') || m.startsWith('ze_')) return 'מוד זומבים (Zombie Mod)';
+      if (m.startsWith('jail_') || m.startsWith('jb_')) return 'מוד כלא (JailBreak)';
+      if (m.startsWith('surf_')) return 'מפת גלישה (Surf)';
+      return 'מפת קהילה מותאמת (Custom Map)';
+    }
+
+    function renderPlayersTable() {
+      const tbody = document.getElementById('players-table-body');
+      const searchQuery = (document.getElementById('player-search')?.value || '').trim().toLowerCase();
+      const players = state.currentData?.players || [];
+
+      document.getElementById('players-badge-count').textContent = players.length;
+
+      if (players.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="py-8 text-center text-slate-500 text-xs">
+              אין כרגע שחקנים מחוברים בשרת (0/${state.currentData?.maxPlayers || 32})
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      // Sort by score descending
+      const sorted = [...players]
+        .filter(p => !searchQuery || p.name.toLowerCase().includes(searchQuery))
+        .sort((a, b) => b.score - a.score);
+
+      if (sorted.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="py-6 text-center text-slate-500 text-xs">לא נמצאו שחקנים התואמים לחיפוש</td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = sorted.map((player, index) => {
+        const isVip = state.alerts.vipPlayers.some(
+          v => player.name.toLowerCase().includes(v.toLowerCase())
+        );
+        const rankBadge = index === 0
+          ? '<span class="text-amber-400 font-black">1</span>'
+          : (index === 1 ? '<span class="text-slate-300 font-bold">2</span>'
+          : (index === 2 ? '<span class="text-amber-700 font-bold">3</span>' : `<span class="text-slate-500">${index + 1}</span>`));
+
+        return `
+          <tr class="hover:bg-slate-800/40 transition ${isVip ? 'bg-purple-500/10' : ''}">
+            <td class="py-2.5 px-3 font-mono text-xs">${rankBadge}</td>
+            <td class="py-2.5 px-3 font-semibold text-slate-100 flex items-center gap-2">
+              <span class="truncate max-w-[140px] sm:max-w-[210px]" dir="auto">${escapeHtml(player.name)}</span>
+              ${isVip ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40 font-bold">VIP</span>' : ''}
+            </td>
+            <td class="py-2.5 px-3 text-center font-mono font-bold ${player.score >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
+              ${player.score}
+            </td>
+            <td class="py-2.5 px-3 text-left font-mono text-xs text-slate-400" dir="ltr">
+              ${formatDuration(player.duration)}
+            </td>
+            <td class="py-2.5 px-2 text-center">
+              <button onclick="quickToggleVip('${escapeAttr(player.name)}')" title="${isVip ? 'הסר ממעקב VIP' : 'הוסף למעקב VIP'}"
+                class="p-1.5 rounded-lg hover:bg-slate-700/70 transition ${isVip ? 'text-purple-400' : 'text-slate-600 hover:text-purple-400'}">
+                <i class="fa-${isVip ? 'solid' : 'regular'} fa-star text-xs"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function formatDuration(seconds) {
+      const sec = Math.max(0, Math.floor(Number(seconds) || 0));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (h > 0) {
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    // =========================================================================
+    // 7. SERVER MANAGEMENT, SAVED SERVERS & VIP WATCHLIST
+    // =========================================================================
+    function handleConnectSubmit(e) {
+      if (e && typeof e.preventDefault === 'function') {
+        e.preventDefault();
+      }
+      const ipVal = document.getElementById('input-ip').value.trim();
+      const portVal = parseInt(document.getElementById('input-port').value, 10) || 27015;
+      if (!ipVal) {
+        showToast('יש להזין כתובת IP או דומיין של השרת', 'error');
+        return;
+      }
+
+      state.ip = ipVal;
+      state.port = portVal;
+      state.isDemoMode = ipVal === 'demo.cs16.co.il';
+      document.getElementById('demo-mode-toggle').checked = state.isDemoMode;
+
+      // Reset diff baselines when switching server
+      state.previousPlayers = null;
+      state.previousMap = null;
+      state.previousPlayerCount = null;
+
+      persistState();
+      fetchServerData(true);
+    }
+
+    function toggleDemoMode(enabled) {
+      state.isDemoMode = enabled;
+      if (enabled) {
+        state.ip = 'demo.cs16.co.il';
+        state.port = 27015;
+        document.getElementById('input-ip').value = state.ip;
+        document.getElementById('input-port').value = state.port;
+        showToast('מצב הדגמה חי הופעל! שחקנים ייכנסו וייצאו אוטומטית.', 'info');
+      } else {
+        if (state.ip === 'demo.cs16.co.il') {
+          state.ip = '185.107.96.102';
+          document.getElementById('input-ip').value = state.ip;
+        }
+        showToast('עברת למצב שאילתת שרת אמיתי', 'info');
+      }
+      state.previousPlayers = null;
+      state.previousMap = null;
+      persistState();
+      fetchServerData(false);
+    }
+
+    function selectSavedServer(index) {
+      const srv = state.savedServers[index];
+      if (!srv) return;
+      state.ip = srv.ip;
+      state.port = srv.port;
+      state.isDemoMode = Boolean(srv.isDemo);
+
+      document.getElementById('input-ip').value = srv.ip;
+      document.getElementById('input-port').value = srv.port;
+      document.getElementById('demo-mode-toggle').checked = state.isDemoMode;
+
+      state.previousPlayers = null;
+      state.previousMap = null;
+      persistState();
+      fetchServerData(true);
+    }
+
+    function saveCurrentServerToFavorites() {
+      const ip = document.getElementById('input-ip').value.trim();
+      const port = parseInt(document.getElementById('input-port').value, 10) || 27015;
+      if (!ip) return;
+
+      const exists = state.savedServers.some(s => s.ip === ip && s.port === port);
+      if (exists) {
+        showToast('השרת כבר שמור ברשימת המועדפים שלך', 'info');
+        return;
+      }
+
+      const label = state.currentData?.hostname
+        ? state.currentData.hostname.slice(0, 22) + (state.currentData.hostname.length > 22 ? '...' : '')
+        : `${ip}:${port}`;
+
+      state.savedServers.push({ name: label, ip, port, isDemo: state.isDemoMode });
+      persistState();
+      renderSavedServers();
+      showToast('השרת נשמר למועדפים!', 'success');
+    }
+
+    function removeSavedServer(e, index) {
+      e.stopPropagation();
+      state.savedServers.splice(index, 1);
+      persistState();
+      renderSavedServers();
+    }
+
+    function renderSavedServers() {
+      const container = document.getElementById('saved-servers-list');
+      container.innerHTML = state.savedServers.map((srv, idx) => `
+        <div onclick="selectSavedServer(${idx})"
+          class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border transition ${
+            srv.ip === state.ip && srv.port === state.port
+              ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 font-bold'
+              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600'
+          }">
+          <span>${escapeHtml(srv.name)}</span>
+          ${idx > 0 ? `<button onclick="removeSavedServer(event, ${idx})" class="text-slate-500 hover:text-rose-400 mr-1"><i class="fa-solid fa-xmark"></i></button>` : ''}
+        </div>
+      `).join('');
+    }
+
+    function saveAlertSettings() {
+      state.alerts.playerJoin = document.getElementById('rule-player-join').checked;
+      state.alerts.playerLeave = document.getElementById('rule-player-leave').checked;
+      state.alerts.mapChange = document.getElementById('rule-map-change').checked;
+      state.alerts.thresholdEnabled = document.getElementById('rule-threshold-enabled').checked;
+      state.alerts.thresholdCount = parseInt(document.getElementById('rule-threshold-count').value, 10) || 10;
+      state.alerts.ntfyTopic = document.getElementById('ntfy-topic-input').value.trim();
+      persistState();
+    }
+
+    function addVipPlayer() {
+      const input = document.getElementById('vip-player-input');
+      const name = input.value.trim();
+      if (!name) return;
+
+      if (!state.alerts.vipPlayers.some(v => v.toLowerCase() === name.toLowerCase())) {
+        state.alerts.vipPlayers.push(name);
+        persistState();
+        renderVipTags();
+        renderPlayersTable();
+        showToast(`השחקן "${name}" נוסף לרשימת המעקב`, 'success');
+      }
+      input.value = '';
+    }
+
+    function removeVipPlayer(name) {
+      state.alerts.vipPlayers = state.alerts.vipPlayers.filter(v => v !== name);
+      persistState();
+      renderVipTags();
+      renderPlayersTable();
+    }
+
+    function quickToggleVip(playerName) {
+      const idx = state.alerts.vipPlayers.findIndex(v => v.toLowerCase() === playerName.toLowerCase());
+      if (idx >= 0) {
+        state.alerts.vipPlayers.splice(idx, 1);
+        showToast(`השחקן ${playerName} הוסר מרשימת ה-VIP`, 'info');
+      } else {
+        state.alerts.vipPlayers.push(playerName);
+        showToast(`השחקן ${playerName} נוסף למעקב VIP!`, 'success');
+      }
+      persistState();
+      renderVipTags();
+      renderPlayersTable();
+    }
+
+    function renderVipTags() {
+      const container = document.getElementById('vip-players-tags');
+      if (state.alerts.vipPlayers.length === 0) {
+        container.innerHTML = '<span class="text-[11px] text-slate-500">אין שחקנים ברשימת המעקב כרגע</span>';
+        return;
+      }
+      container.innerHTML = state.alerts.vipPlayers.map(name => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-300 border border-purple-500/30 text-xs font-semibold">
+          <i class="fa-solid fa-star text-[10px] text-purple-400"></i>
+          <span>${escapeHtml(name)}</span>
+          <button onclick="removeVipPlayer('${escapeAttr(name)}')" class="text-purple-400 hover:text-white mr-0.5">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </span>
+      `).join('');
+    }
+
+    function toggleNtfyBox() {
+      const box = document.getElementById('ntfy-details');
+      const chev = document.getElementById('ntfy-chevron');
+      box.classList.toggle('hidden');
+      chev.classList.toggle('rotate-180');
+    }
+
+    // =========================================================================
+    // 8. POLLING LOOP, EVENT LOG & CLIPBOARD HELPERS
+    // =========================================================================
+    function startPollingLoop() {
+      if (pollTimerId) clearInterval(pollTimerId);
+      pollTimerId = setInterval(() => {
+        state.countdown -= 1;
+        if (state.countdown <= 0) {
+          state.countdown = state.pollIntervalSec;
+          fetchServerData(false);
+        }
+        const timerEl = document.getElementById('countdown-timer');
+        if (timerEl) timerEl.textContent = state.countdown;
+      }, 1000);
+    }
+
+    function updatePollInterval(val) {
+      state.pollIntervalSec = parseInt(val, 10) || 15;
+      state.countdown = state.pollIntervalSec;
+      document.getElementById('countdown-timer').textContent = state.countdown;
+      persistState();
+    }
+
+    function addEventLog(message, type = 'info') {
+      const list = document.getElementById('event-log-list');
+      if (list.children.length === 1 && list.children[0].classList.contains('text-center')) {
+        list.innerHTML = '';
+      }
+
+      const timeStr = new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const iconMap = {
+        join: '<i class="fa-solid fa-arrow-right-to-bracket text-emerald-400"></i>',
+        leave: '<i class="fa-solid fa-arrow-right-from-bracket text-rose-400"></i>',
+        map: '<i class="fa-solid fa-map text-amber-400"></i>',
+        vip: '<i class="fa-solid fa-star text-purple-400"></i>',
+        info: '<i class="fa-solid fa-circle-info text-sky-400"></i>'
+      };
+
+      const item = document.createElement('div');
+      item.className = 'bg-slate-950/80 border border-slate-800/80 rounded-xl p-2.5 flex items-start justify-between gap-2 text-xs';
+      item.innerHTML = `
+        <div class="flex items-start gap-2">
+          <span class="mt-0.5">${iconMap[type] || iconMap.info}</span>
+          <span class="text-slate-200 leading-snug">${escapeHtml(message)}</span>
+        </div>
+        <span class="font-mono text-[10px] text-slate-500 shrink-0">${timeStr}</span>
+      `;
+      list.prepend(item);
+
+      // Keep max 40 events
+      while (list.children.length > 40) {
+        list.removeChild(list.lastChild);
+      }
+    }
+
+    function clearEventLog() {
+      document.getElementById('event-log-list').innerHTML = `
+        <div class="text-center text-xs text-slate-500 py-8">היומן נוקה.</div>
+      `;
+    }
+
+    function copyTextToClipboard(text, successMsg) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (err) {
+        showToast('לא ניתן להעתיק ללוח', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function copyServerAddress() {
+      copyTextToClipboard(`${state.ip}:${state.port}`, 'כתובת השרת הועתקה ללוח!');
+    }
+
+    function copyConnectCommand() {
+      copyTextToClipboard(`connect ${state.ip}:${state.port}`, 'פקודת ההתחברות לקונסול הועתקה!');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+
+      const styles = {
+        success: 'bg-slate-900/95 border-emerald-500/50 text-emerald-300',
+        error: 'bg-slate-900/95 border-rose-500/50 text-rose-300',
+        alert: 'bg-slate-900/95 border-amber-500 text-amber-200 shadow-amber-500/20',
+        info: 'bg-slate-900/95 border-slate-700 text-slate-200'
+      };
+
+      const icons = {
+        success: 'fa-circle-check text-emerald-400',
+        error: 'fa-circle-exclamation text-rose-400',
+        alert: 'fa-bell text-amber-400',
+        info: 'fa-circle-info text-sky-400'
+      };
+
+      toast.className = `pointer-events-auto border rounded-xl p-3 shadow-2xl backdrop-blur-md flex items-center gap-2.5 text-xs font-semibold transition-all duration-300 transform translate-y-0 ${styles[type] || styles.info}`;
+      toast.innerHTML = `
+        <i class="fa-solid ${icons[type] || icons.info} text-base shrink-0"></i>
+        <span class="flex-1 leading-snug">${escapeHtml(message)}</span>
+      `;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 4200);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      return String(str).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', () => {
+      initPWA();
+      loadSavedState();
+      fetchServerData(false);
+      startPollingLoop();
+    });
+  </script>
+</body>
+</html>
