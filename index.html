@@ -230,8 +230,8 @@
             <label for="api-provider-select" class="block text-[11px] text-slate-400 mb-1">תבנית / ספק API</label>
             <select id="api-provider-select" onchange="applyApiProviderTemplate(this.value)"
               class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2 text-xs text-white outline-none transition">
-              <option value="gametracker_ro">GameTracker.ro API (v1/servers)</option>
               <option value="gamequery_dev">GameQuery.dev (Live A2S)</option>
+              <option value="gametracker_ro">GameTracker.ro API (v1/servers)</option>
               <option value="play_servers">Play-Servers JSON</option>
               <option value="custom_proxy">Proxy / Endpoint מותאם אישית</option>
             </select>
@@ -240,7 +240,7 @@
           <div class="md:col-span-5">
             <label for="api-endpoint-input" class="block text-[11px] text-slate-400 mb-1">כתובת API Endpoint או Proxy URL</label>
             <input type="text" id="api-endpoint-input" dir="ltr" onchange="saveApiConfigFromInputs()"
-              placeholder="https://www.gametracker.ro/api/v1/servers"
+              placeholder="https://gamequery.dev/api/v1/query/cs16/{ip}/{port}"
               class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-600 outline-none transition" />
           </div>
 
@@ -826,20 +826,15 @@
     // 2. APPLICATION STATE & DEFAULT SERVERS
     // =========================================================================
     const API_TEMPLATES = {
-      battlemetrics_api: {
-        label: 'BattleMetrics Public API (CORS)',
-        endpoint: 'https://api.battlemetrics.com/servers?filter[game]=cs&filter[search]={ip}:{port}',
-        hint: 'BattleMetrics תומך ב-CORS ישירות מהדפדפן ללא מפתח API ומחזיר מידע חי על שרתי CS 1.6 (שם שרת, מפה, כמות שחקנים ומצב חיבור).'
+      gamequery_dev: {
+        label: 'GameQuery.dev',
+        endpoint: 'https://gamequery.dev/api/v1/query/cs16/{ip}/{port}',
+        hint: 'GameQuery.dev מאפשר שאילתת A2S לשרתי CS 1.6 לפי {ip} ו-{port} (ניתן לצרף מפתח/טוקן במידת הצורך).'
       },
       gametracker_ro: {
         label: 'GameTracker.ro API',
         endpoint: 'https://www.gametracker.ro/api/v1/servers',
         hint: 'GameTracker.ro תומך ב-CS 1.6 באמצעות טוקן בכותרת Authorization: Bearer TOKEN. אם הדפדפן חוסם CORS, מומלץ לחבר Proxy או לבדוק עם כפתור "בדיקת חיבור API".'
-      },
-      gamequery_dev: {
-        label: 'GameQuery.dev',
-        endpoint: 'https://gamequery.dev/api/v1/query/cs16/{ip}/{port}',
-        hint: 'GameQuery.dev מאפשר שאילתת A2S לשרתי CS 1.6 לפי {ip} ו-{port} (ניתן לצרף מפתח/טוקן במידת הצורך).'
       },
       play_servers: {
         label: 'Play-Servers JSON',
@@ -868,8 +863,8 @@
       pollIntervalSec: 15,
       countdown: 15,
       apiConfig: {
-        provider: 'battlemetrics_api',
-        endpoint: API_TEMPLATES.battlemetrics_api.endpoint,
+        provider: 'gamequery_dev',
+        endpoint: API_TEMPLATES.gamequery_dev.endpoint,
         token: '',
         corsProxy: 'corsproxy'
       },
@@ -946,11 +941,15 @@
       document.getElementById('poll-interval').value = state.pollIntervalSec;
       state.countdown = state.pollIntervalSec;
 
-      document.getElementById('api-provider-select').value = state.apiConfig.provider || 'battlemetrics_api';
-      document.getElementById('api-endpoint-input').value = state.apiConfig.endpoint || API_TEMPLATES.battlemetrics_api.endpoint;
+      const savedProvider = API_TEMPLATES[state.apiConfig.provider] ? state.apiConfig.provider : 'gamequery_dev';
+      document.getElementById('api-provider-select').value = savedProvider;
+      document.getElementById('api-endpoint-input').value =
+        savedProvider === 'gamequery_dev' && state.apiConfig.endpoint?.includes('battlemetrics.com')
+          ? API_TEMPLATES.gamequery_dev.endpoint
+          : (state.apiConfig.endpoint || API_TEMPLATES[savedProvider].endpoint);
       document.getElementById('api-token-input').value = state.apiConfig.token || '';
       document.getElementById('api-cors-proxy-select').value = state.apiConfig.corsProxy || 'corsproxy';
-      updateProviderHint(state.apiConfig.provider || 'battlemetrics_api');
+      updateProviderHint(savedProvider);
 
       document.getElementById('rule-player-join').checked = state.alerts.playerJoin;
       document.getElementById('rule-player-leave').checked = state.alerts.playerLeave;
@@ -1296,7 +1295,7 @@
 
       // 0. User-configured API / Proxy Endpoint from browser panel
       const customUrl = buildResolvedApiUrl(state.apiConfig.endpoint, cleanIp, cleanPort);
-      if (customUrl) {
+      if (customUrl && !customUrl.includes('battlemetrics.com')) {
         try {
           const headers = {};
           if (state.apiConfig.token) {
@@ -1325,11 +1324,11 @@
             if (normalized) return normalized;
           }
         } catch (e0) {
-          console.warn('Configured API endpoint failed, trying BattleMetrics fallback:', e0.message);
+          console.warn('Configured API endpoint failed, trying public A2S query fallback:', e0.message);
         }
       }
 
-      // 1. BattleMetrics CORS-friendly Public API
+      // 1. GameAPIs (Valve A2S proxy for CS 1.6)
       try {
         const bmController = new AbortController();
         const bmTimer = setTimeout(() => bmController.abort(), 6000);
